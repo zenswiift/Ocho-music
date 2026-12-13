@@ -35,7 +35,7 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.ocho.ochomusic"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
+        versionCode = 82
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
