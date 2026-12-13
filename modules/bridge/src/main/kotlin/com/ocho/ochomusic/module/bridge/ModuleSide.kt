@@ -59,7 +59,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.io.encoding.Base64
 
-class ModuleSide : ModuleBridge, SurfaceBridge {
+class ModuleSide(private val entryLoader: ClassLoader? = null) : ModuleBridge, SurfaceBridge {
 
     private lateinit var module: OchoModule
 
@@ -72,7 +72,7 @@ class ModuleSide : ModuleBridge, SurfaceBridge {
     private val licenseIds = AtomicLong()
 
     override fun open(entry: String): String {
-        module = Class.forName(entry, true, javaClass.classLoader).getDeclaredConstructor().newInstance() as OchoModule
+        module = Class.forName(entry, true, entryLoader ?: javaClass.classLoader).getDeclaredConstructor().newInstance() as OchoModule
         return Wire.aboutToJson(module).toString()
     }
 
