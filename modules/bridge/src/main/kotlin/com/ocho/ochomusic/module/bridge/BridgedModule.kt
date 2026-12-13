@@ -705,8 +705,10 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
 
         /** a fresh module-side bridge from a pack or zip class loader, old package name included */
         fun loadModuleSide(loader: ClassLoader): ModuleBridge {
-            val bridgeClass = runCatching { loader.loadClass(ModuleSideClass) }
-                .getOrElse { loader.loadClass(LegacyModuleSideClass) }
+            // legacy name first: the bundled essentials pack carries the bridge under the old package,
+            // and asking a dex loader for a class it doesn't have can poison later lookups on some phones
+            val bridgeClass = runCatching { loader.loadClass(LegacyModuleSideClass) }
+                .getOrElse { loader.loadClass(ModuleSideClass) }
             return bridgeClass.getDeclaredConstructor().newInstance() as ModuleBridge
         }
 
