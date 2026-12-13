@@ -27,23 +27,11 @@
   <a href="https://github.com/zenswiift/Ocho-Music/releases/latest">
     <img src="https://shieldcn.dev/github/release/zenswiift/Ocho-Music.svg?mode=dark&radius=999&font=geist&split=true&height=28&fontSize=13&labelColor=1e1e2e&labelTextColor=ffffff&color=313244&valueColor=ffffff&logoColor=cba6f7" alt="Release">
   </a>
-  <a href="https://www.figma.com/board/NWTElXRZ21LaaJotjuOe8D/Untitled?node-id=0-1&t=bMsq80RJXYybjXsh-1">
-    <img src="https://shieldcn.dev/badge/Roadmap-View-313244.svg?mode=dark&radius=999&font=geist&split=true&height=28&fontSize=13&labelColor=1e1e2e&labelTextColor=ffffff&color=313244&valueColor=ffffff&logoColor=b4befe" alt="Roadmap">
-  </a>
-  <a href="https://discord.gg/4DAafDMxZb">
-  <img src="https://shieldcn.dev/badge/Discord-Join%20Server-313244.svg?mode=dark&radius=999&font=geist&split=true&height=28&fontSize=13&labelColor=1e1e2e&labelTextColor=ffffff&color=313244&valueColor=ffffff&logo=discord&logoColor=b4befe" alt="Ocho's Bar">
-</a>
 
 </a>
 </p>
 </div>
 
-
-> [!WARNING]
-> Ocho is still in beta, expect some bugs! Reporting them helps a lot.
-
-> [!WARNING]
-> Only download from here or [Ocho web](https://zenswiift.github.io/Ocho-Music) if you are visiting or from [Ocho.app-inpersonator](https://ocho.app) **This is not our site!!! if you are the owner please contact me, that just blatant mispersonating.. We DONT provide Flac/Hi res sources OFFICIALLY!**
 
 **Full documentation:** [zenswiift.github.io/Ocho-Music/wiki](https://zenswiift.github.io/Ocho-Music/wiki/),
 
@@ -100,7 +88,7 @@ A: Not in the app itself, but it is possible as a module. See the [Liquid Glass 
 
 **Q: Monochrome/flac stream doesnt work**
 
-A: The server is down, it's on their side, not ours. Use other available sources, and join our discord.
+A: The server is down, it's on their side, not ours. Use other available sources.
 
 **Q: App too laggy, how to fix?**
 
