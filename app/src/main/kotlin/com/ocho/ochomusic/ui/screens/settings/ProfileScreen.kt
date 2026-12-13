@@ -1297,15 +1297,16 @@ private data class VersionDisplay(
 )
 
 private fun parseVersionDisplay(raw: String): VersionDisplay {
-    val token = raw.substringBefore(' ').trim().ifEmpty { "10.0.0" }
+    val token = raw.substringBefore(' ').trim().ifEmpty { "1.0.0" }
     val numeric = token.substringBefore('-')
-    // Front label uses only the single major integer (10, 11, 12...) plus release channel (Beta while in beta)
+    // Front label uses only the single major integer (1, 2, 3...) plus release channel (Stable unless the version says alpha/beta/rc)
     val major = numeric.substringBefore('.').ifBlank { token }
     val channelRaw = token.substringAfter('-', "").trim().ifEmpty {
         when {
             raw.contains("alpha", ignoreCase = true) -> "Alpha"
+            raw.contains("beta", ignoreCase = true) -> "Beta"
             raw.contains("rc", ignoreCase = true) -> "RC"
-            else -> "Beta"
+            else -> "Stable"
         }
     }
     val channel = channelRaw.replaceFirstChar { it.uppercase() }
