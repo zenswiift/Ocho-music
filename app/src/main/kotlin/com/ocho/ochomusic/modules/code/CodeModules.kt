@@ -128,7 +128,7 @@ internal object CodeModules {
         val own = signers(context.packageManager.getPackageInfo(context.packageName, SignatureFlags))
         val pack = signers(theirs)
         // official packs are signed with the release key, so a debug build on the mac's own key still runs them as ocho's own
-        return own.isNotEmpty() && (own == pack || pack == setOf(ReleaseCertSha256))
+        return own.isNotEmpty() && (own == pack || (pack.size == 1 && pack.first() in TrustedReleaseCerts))
     }
 
     // the certificates it's signed with right now, as fingerprints
@@ -190,8 +190,12 @@ internal object CodeModules {
 
     private const val Tag = "CodeModules"
 
-    // sha-256 of ocho's release certificate, the same pin the release workflow checks the apk against
-    private const val ReleaseCertSha256 = "76660fe9afde54a5850c1ea32753d3d49e9f5667dc7af09feaa1fd823de7da6a"
+    // sha-256 fingerprints of the release certificates official packs may be signed with: ocho's own key,
+    // plus the upstream key the bundled essentials pack was signed with before ocho had its own
+    private val TrustedReleaseCerts = setOf(
+        "7423dc7fcfc47f4e42d110b3ad712f55441e6c16f7a18bf9d139ba5cd9a34356",
+        "76660fe9afde54a5850c1ea32753d3d49e9f5667dc7af09feaa1fd823de7da6a",
+    )
     private const val ApkName = "module.apk"
     private const val MaxZipEntries = 200
     // a module's code with its native libraries is a few megabytes, far past this is something else
