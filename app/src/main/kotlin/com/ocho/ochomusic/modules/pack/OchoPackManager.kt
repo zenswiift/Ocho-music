@@ -93,6 +93,10 @@ class LoadedPackProvider(
 
 internal object OchoPackManager {
 
+    /** last pack failure in plain words, shown on the home offline card so a broken pack never fails silently */
+    @Volatile var lastError: String? = null
+
+
     private const val Tag = "OchoPackManager"
     private const val PacksKey = "installed_ocho_packs"
     private const val PackFileName = "pack.ochopck"
@@ -143,6 +147,7 @@ internal object OchoPackManager {
         }.getOrDefault(false)
         if (!copied) {
             stagedFile.delete()
+            lastError = "pack file could not be read"
             return PackCheckOutcome.Invalid("File couldn't be read or exceeds size limit")
         }
 
@@ -150,6 +155,7 @@ internal object OchoPackManager {
             is PackVerifyResult.Verified -> result
             is PackVerifyResult.Invalid -> {
                 stagedFile.delete()
+                lastError = result.reason
                 return PackCheckOutcome.Invalid(result.reason)
             }
         }
@@ -376,12 +382,14 @@ internal object OchoPackManager {
                     LoadedPackProvider(module, spec, info)
                 }
             }.onFailure {
+                lastError = "provider ${spec.id}: ${it.javaClass.simpleName}: ${it.message}".take(300)
                 Timber.tag(Tag).w(it, "Failed to open provider %s (%s) in pack %s", spec.id, spec.entryClass, info.packId)
             }.getOrNull()
             if (opened != null) providers += opened
         }
         LoadedPack(info, providers)
     }.onFailure {
+        if (lastError == null) lastError = "load pack: ${it.javaClass.simpleName}: ${it.message}".take(300)
         Timber.tag(Tag).w(it, "Couldn't load pack %s", info.packId)
     }.getOrNull()
 

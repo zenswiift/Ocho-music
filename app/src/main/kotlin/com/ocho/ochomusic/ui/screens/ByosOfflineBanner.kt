@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,8 +74,13 @@ fun ByosOfflineBanner(
             color = Color.White,
         )
         Spacer(Modifier.height(4.dp))
+        val context = LocalContext.current
+        val packError = remember {
+            context.getSharedPreferences("source_modules", android.content.Context.MODE_PRIVATE)
+                .getString("preinstall_error", null)
+        }
         Text(
-            text = stringResource(R.string.byos_no_pack_body),
+            text = packError?.let { "Pack error: $it" } ?: stringResource(R.string.byos_no_pack_body),
             fontFamily = InterFontFamily,
             fontSize = 13.sp,
             lineHeight = 18.sp,

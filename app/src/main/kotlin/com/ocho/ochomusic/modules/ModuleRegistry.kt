@@ -281,8 +281,17 @@ class ModuleRegistry @Inject constructor(
     // ocho essentials comes inside the app, so it goes in on the first start without anyone picking it
     private fun preinstall() {
         runCatching {
-            val prepared = PreinstalledPacks.due(context, prefs) ?: return
-            if (installPack(prepared) != null) PreinstalledPacks.markChecked(context, prefs) else prepared.stagedFile.delete()
+            val prepared = PreinstalledPacks.due(context, prefs) ?: run {
+                OchoPackManager.lastError?.let { err -> prefs.edit { putString("preinstall_error", err) } }
+                return
+            }
+            if (installPack(prepared) != null) {
+                PreinstalledPacks.markChecked(context, prefs)
+                prefs.edit { remove("preinstall_error") }
+            } else {
+                prefs.edit { putString("preinstall_error", OchoPackManager.lastError ?: "pack install failed") }
+                prepared.stagedFile.delete()
+            }
         }.onFailure { Timber.w(it, "Couldn't put the preinstalled pack in") }
     }
 

@@ -25,7 +25,7 @@ internal object PreinstalledPacks {
             is PackCheckOutcome.Invalid -> {
                 // the file in the apk won't change until the next update, so there's no point trying again on every start
                 Timber.w("The preinstalled pack didn't pass its checks: %s", outcome.reason)
-                markChecked(context, prefs)
+                OchoPackManager.lastError = outcome.reason
                 return null
             }
         }
