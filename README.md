@@ -1,4 +1,4 @@
-> **Ocho Music** by [zenswiift](https://github.com/zenswiift) is based on [Mochy Music](https://github.com/realidkroo/Mochy-Music) by realidkroo (GPL-3.0). Full credit to the original author.
+> **Ocho Music** by [zenswiift](https://github.com/zenswiift) is an open-source Android music player licensed under GPL-3.0. Required upstream attribution and copyright notices are preserved in the project.
 
 <!-- TODO: add your own Ocho banner, e.g. docs/screenshots/banner.png
 <img width="1799" height="927" alt="Frame 420" src="https://github.com/user-attachments/assets/27c15815-ac02-4785-99b8-9dc9d7ffd4a2" />
