@@ -395,8 +395,7 @@ internal object OchoPackManager {
             nativeDir?.path,
             BridgeOnlyParent(OchoPackManager::class.java.classLoader!!),
         )
-        val bridgeClass = loader.loadClass(BridgedModule.ModuleSideClass)
-        return { bridgeClass.getDeclaredConstructor().newInstance() as ModuleBridge }
+        return { BridgedModule.loadModuleSide(loader) }
     }
 
     // each provider gets its own line into the sandbox, and the pack's dex is read from disk whenever the sandbox needs it again

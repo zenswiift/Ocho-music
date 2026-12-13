@@ -32,7 +32,7 @@ class PackSandboxService : Service() {
 
         override fun newBridge(packKey: String): Int = guard {
             val loader = loaders[packKey] ?: throw IllegalStateException("That pack isn't loaded")
-            val bridge = loader.loadClass(BridgedModule.ModuleSideClass).getDeclaredConstructor().newInstance() as ModuleBridge
+            val bridge = BridgedModule.loadModuleSide(loader)
             handles.incrementAndGet().also { bridges[it] = bridge }
         }
 

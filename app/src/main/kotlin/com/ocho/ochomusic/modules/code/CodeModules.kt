@@ -90,7 +90,7 @@ internal object CodeModules {
         val entry = info?.applicationInfo?.metaData?.getString(ModuleRegistry.EntryMetaKey) ?: return null
         val optimized = File(context.codeCacheDir, "code_modules").apply { mkdirs() }
         val loader = DexClassLoader(apk.path, optimized.path, nativeLibs(apk, dir)?.path, BridgeOnlyParent(CodeModules::class.java.classLoader!!))
-        val bridge = loader.loadClass(BridgedModule.ModuleSideClass).getDeclaredConstructor().newInstance() as ModuleBridge
+        val bridge = BridgedModule.loadModuleSide(loader)
         val opened = BridgedModule.open(bridge, entry)
         if (!ModuleSanitizer.isValidModuleId(opened.info.id)) {
             opened.close()

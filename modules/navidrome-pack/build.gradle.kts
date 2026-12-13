@@ -29,6 +29,7 @@ extensions.configure<ApplicationExtension> {
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = releaseKeystore
+                storeType = "PKCS12"
                 storePassword = releaseSecret("STORE_PASSWORD")
                 keyAlias = releaseSecret("KEY_ALIAS")
                 keyPassword = releaseSecret("KEY_PASSWORD")

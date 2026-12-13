@@ -699,6 +699,17 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
     companion object {
         const val ModuleSideClass = "com.ocho.ochomusic.module.bridge.ModuleSide"
 
+        // packs built before the rename carry the bridge under the old package name; they still load,
+        // because only the shared interfaces cross and BridgeOnlyParent maps those to ocho's own
+        private const val LegacyModuleSideClass = "com.mochyy.mochymusic.module.bridge.ModuleSide"
+
+        /** a fresh module-side bridge from a pack or zip class loader, old package name included */
+        fun loadModuleSide(loader: ClassLoader): ModuleBridge {
+            val bridgeClass = runCatching { loader.loadClass(ModuleSideClass) }
+                .getOrElse { loader.loadClass(LegacyModuleSideClass) }
+            return bridgeClass.getDeclaredConstructor().newInstance() as ModuleBridge
+        }
+
         // shown after "Sign in again ·" when a pack can't answer what its account is doing
         private const val StoppedAnswering = "it stopped answering"
 
@@ -729,10 +740,16 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
 
 /** parent of a module or .ochopck class loader: only java/android boot classes and the bridge shared package cross */
 class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::class.java.classLoader) {
-    override fun loadClass(name: String, resolve: Boolean): Class<*> =
-        if (name.startsWith(SharedPackage)) ocho.loadClass(name) else super.loadClass(name, resolve)
+    override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
+        name.startsWith(SharedPackage) -> ocho.loadClass(name)
+        // a pack built before the rename asks for the shared interfaces under the old package name;
+        // hand it ocho's own classes so both sides speak through the very same interfaces
+        name.startsWith(LegacySharedPackage) -> ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage))
+        else -> super.loadClass(name, resolve)
+    }
 
     private companion object {
         val SharedPackage = ModuleBridge::class.java.name.substringBeforeLast('.') + "."
+        const val LegacySharedPackage = "com.mochyy.mochymusic.module.bridge.shared."
     }
 }
