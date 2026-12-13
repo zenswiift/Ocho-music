@@ -1,12 +1,19 @@
 Ocho Music
-Copyright (C) zenswiift and contributors
+Copyright (C) 2026 zenswiift and contributors
 
-Ocho Music is a modified version of Mochy Music
-(https://github.com/realidkroo/Mochy-Music) by realidkroo and contributors,
-used under the GNU General Public License v3.0. The app was renamed from
-"Mochy" to "Ocho" and changed by zenswiift. The original license and copyright
-notices are kept (see LICENSE). Mochy Music itself builds on ViviMusic by
-vivizzz007 and other projects listed in the app's third-party notices.
+Ocho Music is developed and maintained by zenswiift.
+https://github.com/zenswiift/Ocho-Music
 
 This program is free software: you can redistribute it and/or modify it under
-the terms of the GPL-3.0. It comes with ABSOLUTELY NO WARRANTY.
+the terms of the GNU General Public License v3.0 as published by the Free
+Software Foundation. This program is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file
+for the full license text.
+
+Legal notices: Ocho Music is a modified version of Mochy Music
+(https://github.com/realidkroo/Mochy-Music) by realidkroo and contributors,
+renamed and changed by zenswiift, used under the GNU General Public License
+v3.0. The original license and copyright notices are kept as required by
+that license. Mochy Music itself builds on ViviMusic by vivizzz007 and other
+projects listed in the app's third-party notices.

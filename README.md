@@ -33,6 +33,18 @@
 </div>
 
 
+
+## Features
+
+- **YouTube Music streaming** — home feed, search, albums, artists, playlists and radio, no account needed to start listening
+- **Lyrics from 14 sources** — synced lyrics with multiple providers and fallbacks
+- **Downloads & offline playback** — save songs and listen without internet
+- **JioSaavn source built in** — an extra catalog alongside YouTube Music
+- **Material 3 design** — dynamic color, blur, animated canvas backgrounds and cover art
+- **Modules** — extend the app with community modules for covers, canvas, metadata and more
+- **In-app updates** — Ocho tells you inside the app when a new version is out
+- **No ads, no tracking** — free and open source under GPL-3.0
+
 **Full documentation:** [zenswiift.github.io/Ocho-Music/wiki](https://zenswiift.github.io/Ocho-Music/wiki/),
 
 ---
@@ -60,11 +72,22 @@ Updating works the same way: install the new apk over the old one and your libra
 
 ---
 
-## Preview
+## Screenshots
 
-<!-- TODO: add your own Ocho screenshots to docs/screenshots/ and list them here, e.g.
-<img width="1799" alt="Ocho player" src="docs/screenshots/1.png" />
--->
+<div align="center">
+
+<img src="docs/assets/img/app-home.webp" width="180" alt="Home" />
+<img src="docs/assets/img/app-player.webp" width="180" alt="Player" />
+<img src="docs/assets/img/app-lyrics.webp" width="180" alt="Lyrics" />
+<img src="docs/assets/img/app-search.webp" width="180" alt="Search" />
+
+<img src="docs/assets/img/app-library.webp" width="180" alt="Library" />
+<img src="docs/assets/img/app-modules.webp" width="180" alt="Modules" />
+<img src="docs/assets/img/app-customisation.webp" width="180" alt="Customisation" />
+<img src="docs/assets/img/app-profile.webp" width="180" alt="Profile" />
+
+</div>
+
 
 
 ——-
