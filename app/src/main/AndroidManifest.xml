@@ -454,22 +454,6 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity-alias>
-        <activity-alias
-            android:name=".IconAnimeCat"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/app_icon_anime_cat"
-            android:label="@string/app_name"
-            android:roundIcon="@mipmap/app_icon_anime_cat"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
-        </activity-alias>
         <!-- each icon type on each custom colour, picked from the swatches under Customize -->
         <activity-alias
             android:name=".IconMarkRed"

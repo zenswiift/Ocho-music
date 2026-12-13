@@ -75,7 +75,6 @@ class AppIcon private constructor(
             AppIcon("AnimeDark", "IconAnimeDark", AppIconFamily.Anime, R.drawable.ic_launcher_anime, R.color.app_icon_black, R.string.app_icon_anime_dark),
             AppIcon("AnimeMaterial", "IconAnimeMaterial", AppIconFamily.Anime, R.drawable.ic_launcher_anime, R.color.app_icon_material, R.string.app_icon_anime_material),
             AppIcon("AnimeTransparent", "IconAnimeTransparent", AppIconFamily.Anime, R.drawable.ic_launcher_anime, null, R.string.app_icon_anime_transparent),
-            AppIcon("AnimeCat", "IconAnimeCat", AppIconFamily.Anime, R.drawable.ic_launcher_anime_cat, R.color.app_icon_custom_cream, R.string.app_icon_anime_cat),
         )
 
         // every family on every custom colour, named MarkRed with the alias IconMarkRed, as the manifest has them
