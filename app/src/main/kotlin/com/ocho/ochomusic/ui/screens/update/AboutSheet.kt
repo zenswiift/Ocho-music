@@ -115,7 +115,7 @@ private data class ContributorEntry(
 private val LeadDevs =
     listOf(
         LeadDevEntry(
-            name = "zenswiift",
+            name = "Levi",
             githubUser = "zenswiift",
             devSpaceIndex = 0,
             fallbackAvatar = R.drawable.ic_ocho_mark,
@@ -126,7 +126,7 @@ private val BaseCredits =
     listOf(
         CreditEntry(
             name = "realidkroo",
-            subtitle = "Mochy Music dev, the original project Ocho is based on",
+            subtitle = "Original upstream developer · GPL-3.0 attribution",
             githubUser = "realidkroo",
             url = "https://github.com/realidkroo/Mochy-Music",
         ),
