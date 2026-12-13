@@ -26,6 +26,7 @@ import com.ocho.ochomusic.pack.PackModuleEntry
 import com.ocho.ochomusic.pack.PackProviderEntry
 import com.ocho.ochomusic.pack.PackVerifyResult
 import dalvik.system.DexClassLoader
+import dalvik.system.InMemoryDexClassLoader
 import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
@@ -395,14 +396,16 @@ internal object OchoPackManager {
 
     // packs signed with ocho's own key share ocho's process, like they always have
     private fun inProcessBridges(context: Context, dir: File, safePack: String, apk: File): () -> ModuleBridge {
-        val nativeDir = CodeModules.unpackNativeLibs(apk, dir)
-        val optimized = File(context.codeCacheDir, "ocho_packs/$safePack").apply { mkdirs() }
-        val loader = DexClassLoader(
-            apk.path,
-            optimized.path,
-            nativeDir?.path,
-            BridgeOnlyParent(OchoPackManager::class.java.classLoader!!),
-        )
+        val parent = BridgeOnlyParent(OchoPackManager::class.java.classLoader!!)
+        // load the pack dex from memory: some phones refuse dex files sitting in writable app folders,
+        // which showed up as every provider class "not found" even though the pack was intact
+        val loader: ClassLoader = if (android.os.Build.VERSION.SDK_INT >= 27) {
+            InMemoryDexClassLoader(dexEntries(apk).toTypedArray(), parent)
+        } else {
+            val nativeDir = CodeModules.unpackNativeLibs(apk, dir)
+            val optimized = File(context.codeCacheDir, "ocho_packs/$safePack").apply { mkdirs() }
+            DexClassLoader(apk.path, optimized.path, nativeDir?.path, parent)
+        }
         return { BridgedModule.loadModuleSide(loader) }
     }
 
