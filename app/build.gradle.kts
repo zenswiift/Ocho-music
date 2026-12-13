@@ -1,4 +1,4 @@
-// Ocho Music (zenswiift), based on Mochy Music by realidkroo, GPL-3.0: https://github.com/realidkroo/Mochy-Music
+// Ocho Music (zenswiift), GPL-3.0. Required upstream notices are preserved in the repository.
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import com.android.build.api.dsl.ApplicationExtension
 import java.util.Properties
