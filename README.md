@@ -6,7 +6,7 @@
 
 <div align="center">
 
-  <sub>What is Ocho Music? its a sleek modern cool music player for android, open source, packed with features and doesn’t collect ur data >_< !! oh and, still in beta! so please expect some bug :)</sub>
+  <sub>What is Ocho Music? its a sleek modern cool music player for android, open source, packed with features and doesn’t collect ur data >_< !!</sub>
   <br/>
 <p align="center">
 
