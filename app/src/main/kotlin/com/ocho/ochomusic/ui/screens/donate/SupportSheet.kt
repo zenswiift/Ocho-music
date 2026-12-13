@@ -2,6 +2,8 @@
 
 package com.ocho.ochomusic.ui.screens.donate
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -31,6 +34,8 @@ import com.ocho.ochomusic.core.updater.GithubRepoUrl
 import com.ocho.ochomusic.ui.component.PopupSheetHandleHeight
 import com.ocho.ochomusic.ui.component.PopupSheetState
 import com.ocho.ochomusic.ui.screens.update.openUrl
+import com.ocho.ochomusic.ui.player.menu.MenuRowSurface
+import com.ocho.ochomusic.ui.theme.RoundedCornerShape
 
 // the band ends around her chest, above where her fade starts (56%), or the letters show through her
 private const val BandEndsOnCharacter = 0.53f
@@ -45,6 +50,7 @@ fun PopupSheetState.showSupportSheet() {
 
 @Composable
 private fun SupportSheetContent() {
+    val context = LocalContext.current
     val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val characterWidth = characterWidth(maxWidth, maxHeight)
@@ -96,6 +102,36 @@ private fun SupportSheetContent() {
                 textAlign = TextAlign.Center,
                 color = DonateSoftText,
             )
+            Spacer(Modifier.height(16.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Instagram profile",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MenuRowSurface)
+                        .clickable { context.openUrl("https://www.instagram.com/levi.eclipsed/") }
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
+                )
+                Text(
+                    text = "Instagram profile",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MenuRowSurface)
+                        .clickable { context.openUrl("https://www.instagram.com/zephyrenf/") }
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
+                )
+            }
             Spacer(Modifier.height(12.dp))
         }
     }
