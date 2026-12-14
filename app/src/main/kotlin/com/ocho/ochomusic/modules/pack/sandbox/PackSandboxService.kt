@@ -12,6 +12,7 @@ import com.ocho.ochomusic.module.bridge.shared.BridgeReply
 import com.ocho.ochomusic.module.bridge.shared.BridgeResponse
 import com.ocho.ochomusic.module.bridge.shared.HostBridge
 import com.ocho.ochomusic.module.bridge.shared.ModuleBridge
+import com.ocho.ochomusic.modules.pack.PackDexBuffer
 import dalvik.system.InMemoryDexClassLoader
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -26,7 +27,7 @@ class PackSandboxService : Service() {
 
     private val binder = object : ISandbox.Stub() {
         override fun loadPack(packKey: String, dex: Array<Blob>) = guard {
-            loaders.getOrPut(packKey) { loaderFor(dex.map { ByteBuffer.wrap(it.read()) }) }
+            loaders.getOrPut(packKey) { loaderFor(dex.map { PackDexBuffer.direct(it.read()) }) }
             Unit
         }
 
