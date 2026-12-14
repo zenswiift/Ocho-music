@@ -94,7 +94,7 @@ def read_uleb128(blob, offset):
         shift += 7
 
 def defined_classes(blob):
-    if not blob.startswith(b"dex\\n"):
+    if not blob.startswith(b"dex\n"):
         return set()
     string_count, string_off = struct.unpack_from("<II", blob, 0x38)
     type_count, type_off = struct.unpack_from("<II", blob, 0x40)
@@ -103,7 +103,7 @@ def defined_classes(blob):
     for i in range(string_count):
         data_off = struct.unpack_from("<I", blob, string_off + i * 4)[0]
         _, data_off = read_uleb128(blob, data_off)
-        end = blob.index(b"\\0", data_off)
+        end = blob.index(b"\0", data_off)
         strings.append(blob[data_off:end].decode("utf-8", errors="replace"))
     type_descriptors = [
         struct.unpack_from("<I", blob, type_off + i * 4)[0]
