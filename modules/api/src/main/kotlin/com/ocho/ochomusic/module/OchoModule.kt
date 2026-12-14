@@ -82,7 +82,13 @@ interface ModuleHost {
 
     /** optional android application context handed to user-trusted .ochopck code modules (for webview/potoken/cookies); null for untrusted/jvm hosts */
     val platformContext: Any? get() = null
+
+    /** compatibility hook for API 4 packs; no interactive bot-check flow is currently provided by Ocho */
+    fun webCheck(check: WebCheck): String? = null
 }
+
+/** a site's own check page and the hidden field it fills with its token once passed */
+data class WebCheck(val url: String, val tokenField: String, val site: String)
 
 interface ModuleStorage {
     fun get(key: String): String?

@@ -161,24 +161,26 @@ internal object OchoPackManager {
             }
         }
 
-        if (verified.index.providers.isEmpty()) {
+        val index = displayIndex(verified.index, preinstalled)
+
+        if (index.providers.isEmpty()) {
             stagedFile.delete()
             return PackCheckOutcome.Invalid("Pack declares no providers")
         }
-        if (verified.index.codePath.isBlank()) {
+        if (index.codePath.isBlank()) {
             stagedFile.delete()
             return PackCheckOutcome.Invalid("Pack declares no compiled code payload")
         }
 
         // inspect apk signing cert to distinguish official ocho-signed packs from community packs
         var official = false
-        var signerSha256: String? = verified.index.signerSha256
+        var signerSha256: String? = index.signerSha256
         var dexCount = 0
-        var bundled = verified.index.modules.map { BundledModule(it) }
+        var bundled = index.modules.map { BundledModule(it) }
         val tempDir = File(stageDir, "sig_probe").apply { mkdirs() }
         runCatching {
             val extracted = OchoPackReader.extractPayload(stagedFile, verified.header, tempDir)
-            val apk = extracted[verified.index.codePath]
+            val apk = extracted[index.codePath]
             if (apk != null && apk.isFile) {
                 // the apk's own signature already covers a pack inside it, and debug builds aren't signed with the release key
                 official = preinstalled || CodeModules.signedLikeOcho(context, apk)
@@ -197,7 +199,7 @@ internal object OchoPackManager {
         if (!official) {
             val reason = when {
                 !PackSandbox.isSupported -> "Community packs need Android 8 or newer"
-                verified.index.nativeAbis.isNotEmpty() -> "Community packs can't bring native libraries, only packs signed by Ocho can"
+                index.nativeAbis.isNotEmpty() -> "Community packs can't bring native libraries, only packs signed by Ocho can"
                 dexCount == 0 -> "Pack has no code in it"
                 dexCount > 1 && Build.VERSION.SDK_INT < 27 -> "This pack needs Android 8.1 or newer"
                 else -> null
@@ -211,13 +213,13 @@ internal object OchoPackManager {
         return PackCheckOutcome.Ready(
             PreparedPack(
                 header = verified.header,
-                index = verified.index,
+                index = index,
                 packSha256 = verified.packSha256,
                 signerSha256 = signerSha256,
                 official = official,
                 fileName = fileName,
                 stagedFile = stagedFile,
-                alreadyInstalled = verified.index.packId in installedPackIds,
+                alreadyInstalled = index.packId in installedPackIds,
                 bundled = bundled,
                 preinstalled = preinstalled,
             ),
@@ -350,7 +352,7 @@ internal object OchoPackManager {
         }
 
         val inspected = OchoPackReader.inspect(packFile) as? PackInspectResult.Valid ?: return null
-        val index = inspected.index
+        val index = displayIndex(inspected.index, info.preinstalled)
         if (inspected.header.moduleApiVersion != MODULE_API_VERSION) {
             Timber.tag(Tag).w("Skipping pack %s: built for API %d, Ocho expects %d", info.packId, inspected.header.moduleApiVersion, MODULE_API_VERSION)
             return null
@@ -383,7 +385,7 @@ internal object OchoPackManager {
                     LoadedPackProvider(module, spec, info)
                 }
             }.onFailure {
-                lastError = "provider ${spec.id}: ${it.javaClass.simpleName}: ${it.message}".take(300)
+                lastError = "provider ${spec.displayName}: ${it.javaClass.simpleName}: ${it.message}".take(300)
                 Timber.tag(Tag).w(it, "Failed to open provider %s (%s) in pack %s", spec.id, spec.entryClass, info.packId)
             }.getOrNull()
             if (opened != null) providers += opened
@@ -436,6 +438,27 @@ internal object OchoPackManager {
         if (!zip.path.startsWith(payload.path + File.separator) || !zip.isFile) return null
         zip.takeIf { sha256File(it).equals(expected.sha256, ignoreCase = true) }
     }.getOrNull()
+
+    /** Keep the bundled pack's legacy IDs for compatibility, but never expose its old brand in Ocho UI. */
+    private fun displayIndex(index: OchoPackIndex, preinstalled: Boolean): OchoPackIndex {
+        if (!preinstalled || index.packId != "mochy.essentials") return index
+        val labels = mapOf(
+            "mochy.innertube" to "Ocho Catalog",
+            "mochy.lyrics_bundle" to "Lyrics",
+            "mochy.covers" to "Cover Art",
+            "mochy.canvas" to "Canvas",
+            "mochy.metadata" to "Song Metadata",
+        )
+        return index.copy(
+            name = "Ocho Essentials Pack",
+            author = "Ocho",
+            description = "Built-in Ocho music source providers",
+            providers = index.providers.map { provider ->
+                val label = labels[provider.id] ?: provider.displayName.replace("Mochy", "Ocho").replace("mochy", "ocho")
+                provider.copy(name = label, displayName = label)
+            },
+        )
+    }
 
     private fun unpackPackIcon(context: Context, index: OchoPackIndex, extracted: Map<String, File>): String? {
         val rel = index.iconPath?.takeIf { it.isNotBlank() } ?: return null
@@ -527,12 +550,14 @@ internal object OchoPackManager {
         } else {
             emptyList()
         }
+        val preinstalled = obj.optBoolean("preinstalled", false)
+        val brandedPack = preinstalled && packId == "mochy.essentials"
         return InstalledPackInfo(
             packId = packId,
-            name = obj.optString("name", packId),
+            name = if (brandedPack) "Ocho Essentials Pack" else obj.optString("name", packId),
             version = obj.optString("version", "1.0.0"),
-            author = obj.optString("author", ""),
-            description = obj.optString("description", ""),
+            author = if (brandedPack) "Ocho" else obj.optString("author", ""),
+            description = if (brandedPack) "Built-in Ocho music source providers" else obj.optString("description", ""),
             packSha256 = sha,
             signerSha256 = obj.optString("signerSha256").takeIf { it.isNotBlank() },
             official = obj.optBoolean("official", false),
@@ -542,7 +567,7 @@ internal object OchoPackManager {
             providerIds = providerIds,
             installedAt = obj.optLong("installedAt", 0L),
             iconPath = obj.optString("iconPath").takeIf { it.isNotBlank() },
-            preinstalled = obj.optBoolean("preinstalled", false),
+            preinstalled = preinstalled,
         )
     }
 }
