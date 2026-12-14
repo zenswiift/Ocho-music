@@ -78,12 +78,7 @@ Updating works the same way: install the new apk over the old one and your libra
 
 <img src="docs/assets/img/app-home.webp" width="180" alt="Home" />
 <img src="docs/assets/img/app-player.webp" width="180" alt="Player" />
-<img src="docs/assets/img/app-lyrics.webp" width="180" alt="Lyrics" />
-<img src="docs/assets/img/app-search.webp" width="180" alt="Search" />
-
-<img src="docs/assets/img/app-library.webp" width="180" alt="Library" />
-<img src="docs/assets/img/app-modules.webp" width="180" alt="Modules" />
-<img src="docs/assets/img/app-customisation.webp" width="180" alt="Customisation" />
+ alt="Customisation" />
 <img src="docs/assets/img/app-profile.webp" width="180" alt="Profile" />
 
 </div>
