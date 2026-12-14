@@ -712,7 +712,7 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
             for (name in listOf(LegacyModuleSideClass, ModuleSideClass)) {
                 val bridge = runCatching {
                     loader.loadClass(name).getDeclaredConstructor().newInstance() as ModuleBridge
-                }.onFailure { failure = it }.getOrNull()
+                }.onFailure { if (failure == null) failure = it }.getOrNull()
                 if (bridge != null) return bridge
             }
             // no silent fallback: the host module side cannot cast pack providers to ocho's api,

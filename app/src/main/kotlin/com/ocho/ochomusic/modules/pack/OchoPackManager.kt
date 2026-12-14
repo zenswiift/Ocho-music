@@ -445,8 +445,8 @@ internal object OchoPackManager {
                 Timber.tag(Tag).w(it, "In-memory dex loading failed for pack")
             }
         }
-        val diskLoader = runCatching { loadDexFromDisk(context, dir, safePack, apk, parent) }.getOrNull()
-        if (diskLoader != null) suppliers += { BridgedModule.loadModuleSide(diskLoader) }
+        // no disk fallback: this phone refuses dex from writable folders, and its failure
+        // was masking the real in-memory error in the pack error card
         return suppliers
     }
 
