@@ -33,6 +33,7 @@ import timber.log.Timber
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
@@ -160,12 +161,13 @@ internal object OchoPackManager {
                 return PackCheckOutcome.Invalid(result.reason)
             }
         }
+        val index = rebrandLegacyEssentials(verified.index)
 
-        if (verified.index.providers.isEmpty()) {
+        if (index.providers.isEmpty()) {
             stagedFile.delete()
             return PackCheckOutcome.Invalid("Pack declares no providers")
         }
-        if (verified.index.codePath.isBlank()) {
+        if (index.codePath.isBlank()) {
             stagedFile.delete()
             return PackCheckOutcome.Invalid("Pack declares no compiled code payload")
         }
@@ -174,11 +176,11 @@ internal object OchoPackManager {
         var official = false
         var signerSha256: String? = verified.index.signerSha256
         var dexCount = 0
-        var bundled = verified.index.modules.map { BundledModule(it) }
+        var bundled = index.modules.map { BundledModule(it) }
         val tempDir = File(stageDir, "sig_probe").apply { mkdirs() }
         runCatching {
             val extracted = OchoPackReader.extractPayload(stagedFile, verified.header, tempDir)
-            val apk = extracted[verified.index.codePath]
+            val apk = extracted[index.codePath]
             if (apk != null && apk.isFile) {
                 // the apk's own signature already covers a pack inside it, and debug builds aren't signed with the release key
                 official = preinstalled || CodeModules.signedLikeOcho(context, apk)
@@ -211,13 +213,13 @@ internal object OchoPackManager {
         return PackCheckOutcome.Ready(
             PreparedPack(
                 header = verified.header,
-                index = verified.index,
+                index = index,
                 packSha256 = verified.packSha256,
                 signerSha256 = signerSha256,
                 official = official,
                 fileName = fileName,
                 stagedFile = stagedFile,
-                alreadyInstalled = verified.index.packId in installedPackIds,
+                alreadyInstalled = index.packId in installedPackIds,
                 bundled = bundled,
                 preinstalled = preinstalled,
             ),
@@ -226,7 +228,8 @@ internal object OchoPackManager {
 
     /** extracts a verified pack permanently, saves its approved sha-256 trust record, and starts its providers */
     fun install(context: Context, prefs: SharedPreferences, prepared: PreparedPack): LoadedPack? {
-        val safePack = ModuleSanitizer.safeSegment(prepared.index.packId)
+        val index = rebrandLegacyEssentials(prepared.index)
+        val safePack = ModuleSanitizer.safeSegment(index.packId)
         val stamp = System.currentTimeMillis().toString()
         val folder = "$safePack/$stamp"
         val dir = ModuleSanitizer.safeChild(root(context), safePack, stamp) ?: return null
@@ -246,25 +249,25 @@ internal object OchoPackManager {
         val extracted = runCatching {
             OchoPackReader.extractPayload(savedPack, prepared.header, payloadDir)
         }.onFailure {
-            Timber.tag(Tag).w(it, "Failed to extract payload for %s", prepared.index.packId)
+            Timber.tag(Tag).w(it, "Failed to extract payload for %s", index.packId)
             dir.deleteRecursively()
         }.getOrNull() ?: return null
 
-        val iconDest = unpackPackIcon(context, prepared.index, extracted)
+        val iconDest = unpackPackIcon(context, index, extracted)
         val now = System.currentTimeMillis()
         val info = InstalledPackInfo(
-            packId = prepared.index.packId,
-            name = prepared.index.name,
-            version = prepared.index.version,
-            author = prepared.index.author,
-            description = prepared.index.description,
+            packId = index.packId,
+            name = index.name,
+            version = index.version,
+            author = index.author,
+            description = index.description,
             packSha256 = prepared.packSha256,
             signerSha256 = prepared.signerSha256,
             official = prepared.official,
             folder = folder,
             fileName = prepared.fileName,
-            capabilities = prepared.index.capabilities,
-            providerIds = prepared.index.providers.map { it.id },
+            capabilities = index.capabilities,
+            providerIds = index.providers.map { it.id },
             installedAt = now,
             iconPath = iconDest,
             preinstalled = prepared.preinstalled,
@@ -278,11 +281,28 @@ internal object OchoPackManager {
         }
 
         // persist approved pack record and seed default enabled switches for newly installed providers
-        val remaining = savedPacks(prefs).filter { it.packId != info.packId }
+        val remaining = savedPacks(prefs).filter { it.packId != info.packId && it.packId != "mochy.essentials" }
         prefs.edit {
             putString(PacksKey, encodePacks(remaining + info))
             putString("pack_trust_${info.packId}", info.packSha256)
-            for (provider in prepared.index.providers) {
+            if (index.packId == "ocho.essentials") {
+                putString("pack_trust_mochy.essentials", info.packSha256)
+                for (provider in index.providers) {
+                    val legacyId = provider.id.replace("ocho.", "mochy.")
+                    if (legacyId != provider.id) {
+                        if (!prefs.contains("enabled_${provider.id}") && prefs.contains("enabled_$legacyId")) {
+                            putBoolean("enabled_${provider.id}", prefs.getBoolean("enabled_$legacyId", provider.enabledByDefault))
+                        }
+                        if (!prefs.contains("added_${provider.id}") && prefs.contains("added_$legacyId")) {
+                            putLong("added_${provider.id}", prefs.getLong("added_$legacyId", now))
+                        }
+                        if (!prefs.contains("installed_${provider.id}") && prefs.contains("installed_$legacyId")) {
+                            putLong("installed_${provider.id}", prefs.getLong("installed_$legacyId", now))
+                        }
+                    }
+                }
+            }
+            for (provider in index.providers) {
                 if (!prefs.contains("enabled_${provider.id}")) {
                     putBoolean("enabled_${provider.id}", provider.enabledByDefault)
                 }
@@ -302,6 +322,7 @@ internal object OchoPackManager {
         tidy(context, saved.map { it.folder }.toSet())
         return saved.mapNotNull { info ->
             val trustedHash = prefs.getString("pack_trust_${info.packId}", null)
+                ?: legacyPackTrustHash(prefs, info.packId)
             if (trustedHash == null || !trustedHash.equals(info.packSha256, ignoreCase = true)) {
                 Timber.tag(Tag).w("Skipping pack %s: missing trust record", info.packId)
                 return@mapNotNull null
@@ -313,7 +334,9 @@ internal object OchoPackManager {
     fun savedPacks(prefs: SharedPreferences): List<InstalledPackInfo> = runCatching {
         val raw = prefs.getString(PacksKey, "[]") ?: "[]"
         val arr = JSONArray(raw)
-        (0 until arr.length()).mapNotNull { i -> decodePack(arr.optJSONObject(i) ?: return@mapNotNull null) }
+        (0 until arr.length()).mapNotNull { i ->
+            decodePack(arr.optJSONObject(i) ?: return@mapNotNull null)?.let(::rebrandLegacyEssentials)
+        }
     }.getOrDefault(emptyList())
 
     /** deletes a pack's extracted files, code cache, and saved trust record */
@@ -350,7 +373,7 @@ internal object OchoPackManager {
         }
 
         val inspected = OchoPackReader.inspect(packFile) as? PackInspectResult.Valid ?: return null
-        val index = inspected.index
+        val index = rebrandLegacyEssentials(inspected.index)
         if (inspected.header.moduleApiVersion != MODULE_API_VERSION) {
             Timber.tag(Tag).w("Skipping pack %s: built for API %d, Ocho expects %d", info.packId, inspected.header.moduleApiVersion, MODULE_API_VERSION)
             return null
@@ -397,16 +420,29 @@ internal object OchoPackManager {
     // packs signed with ocho's own key share ocho's process, like they always have
     private fun inProcessBridges(context: Context, dir: File, safePack: String, apk: File): () -> ModuleBridge {
         val parent = BridgeOnlyParent(OchoPackManager::class.java.classLoader!!)
-        // load the pack dex from memory: some phones refuse dex files sitting in writable app folders,
-        // which showed up as every provider class "not found" even though the pack was intact
         val loader: ClassLoader = if (android.os.Build.VERSION.SDK_INT >= 27) {
-            InMemoryDexClassLoader(dexEntries(apk).map { java.nio.ByteBuffer.wrap(it) }.toTypedArray(), parent)
+            runCatching {
+                val dexBuffers = dexEntries(apk).map { bytes ->
+                    ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { rewind() }
+                }.toTypedArray()
+                InMemoryDexClassLoader(dexBuffers, parent)
+            }.getOrElse { loadDexFromDisk(context, dir, safePack, apk, parent) }
         } else {
-            val nativeDir = CodeModules.unpackNativeLibs(apk, dir)
-            val optimized = File(context.codeCacheDir, "ocho_packs/$safePack").apply { mkdirs() }
-            DexClassLoader(apk.path, optimized.path, nativeDir?.path, parent)
+            loadDexFromDisk(context, dir, safePack, apk, parent)
         }
         return { BridgedModule.loadModuleSide(loader) }
+    }
+
+    private fun loadDexFromDisk(
+        context: Context,
+        dir: File,
+        safePack: String,
+        apk: File,
+        parent: ClassLoader,
+    ): DexClassLoader {
+        val nativeDir = CodeModules.unpackNativeLibs(apk, dir)
+        val optimized = File(context.codeCacheDir, "ocho_packs/$safePack").apply { mkdirs() }
+        return DexClassLoader(apk.path, optimized.path, nativeDir?.path, parent)
     }
 
     // each provider gets its own line into the sandbox, and the pack's dex is read from disk whenever the sandbox needs it again
@@ -460,6 +496,35 @@ internal object OchoPackManager {
     }
 
     private fun root(context: Context): File = File(context.filesDir, "ocho_packs")
+
+    private fun rebrandLegacyEssentials(index: OchoPackIndex): OchoPackIndex {
+        if (index.packId != "mochy.essentials") return index
+        return index.copy(
+            packId = "ocho.essentials",
+            name = index.name.replace("Mochy", "Ocho"),
+            description = index.description,
+            providers = index.providers.map { provider ->
+                provider.copy(
+                    id = provider.id.replace("mochy.", "ocho."),
+                    name = provider.name.replace("Mochy", "Ocho"),
+                    displayName = provider.displayName.replace("Mochy", "Ocho"),
+                    description = provider.description,
+                )
+            },
+        )
+    }
+
+    private fun rebrandLegacyEssentials(info: InstalledPackInfo): InstalledPackInfo {
+        if (info.packId != "mochy.essentials") return info
+        return info.copy(
+            packId = "ocho.essentials",
+            name = info.name.replace("Mochy", "Ocho"),
+            providerIds = info.providerIds.map { it.replace("mochy.", "ocho.") },
+        )
+    }
+
+    private fun legacyPackTrustHash(prefs: SharedPreferences, packId: String): String? =
+        if (packId == "ocho.essentials") prefs.getString("pack_trust_mochy.essentials", null) else null
 
     private val DexName = Regex("^classes\\d*\\.dex$")
 

@@ -91,6 +91,16 @@ class BridgeTest {
     }
 
     @Test
+    fun legacyMochyModuleApiNamesResolveToOchoApi() {
+        val parent = BridgeOnlyParent(javaClass.classLoader)
+        assertEquals(OchoModule::class.java, parent.loadClass("com.mochyy.mochymusic.module.MochyModule"))
+        assertEquals(
+            com.ocho.ochomusic.module.catalog.CatalogLocale::class.java,
+            parent.loadClass("com.mochyy.mochymusic.module.catalog.CatalogLocale"),
+        )
+    }
+
+    @Test
     fun itSaysWhatItIsAndOnlyClaimsTheListsItHas() {
         val (module, host) = open()
         assertEquals("fake", module.info.id)

@@ -719,9 +719,41 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
             "moodAndGenres", "newReleaseAlbums", "related",
         )
 
+        private fun rebrandLegacyAbout(about: Wire.About): Wire.About {
+            val legacy = about.info.id.startsWith("mochy.") ||
+                about.info.name.contains("Mochy", ignoreCase = true)
+            if (!legacy) return about
+            val info = about.info.copy(
+                id = about.info.id.replace("mochy.", "ocho."),
+                name = about.info.name.replace("Mochy", "Ocho"),
+                description = about.info.description.replace("Mochy", "Ocho"),
+            )
+            return Wire.About(
+                info = info,
+                adds = about.adds,
+                signIn = about.signIn,
+                servers = about.servers,
+                items = about.items,
+                itemsLabel = about.itemsLabel,
+                itemsAbout = about.itemsAbout,
+                icon = about.icon,
+                banner = about.banner,
+                isCatalog = about.isCatalog,
+                isMultiLyrics = about.isMultiLyrics,
+                isCover = about.isCover,
+                isCanvas = about.isCanvas,
+                isExtendedMetadata = about.isExtendedMetadata,
+                isServiceIntegration = about.isServiceIntegration,
+                integrationCapabilities = about.integrationCapabilities,
+                category = about.category,
+                subcategory = about.subcategory,
+                flairs = about.flairs,
+            )
+        }
+
         /** builds a bridged module for entry on the far side of bridge; accepts api v3 (legacy zips) and v4 (byos packs) */
         fun open(bridge: ModuleBridge, entry: String): BridgedModule {
-            val about = Wire.aboutFrom(Wire.objectOf(bridge.open(entry)))
+            val about = rebrandLegacyAbout(Wire.aboutFrom(Wire.objectOf(bridge.open(entry))))
             val version = about.info.apiVersion
             if (version != MODULE_API_VERSION && version != 3) {
                 throw IOException("It's made for module API $version, this Ocho has $MODULE_API_VERSION")
