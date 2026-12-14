@@ -83,11 +83,45 @@ with zipfile.ZipFile(io.BytesIO(apk_bytes)) as apk:
     dex = [apk.read(n) for n in apk.namelist() if n == "classes.dex" or (n.startswith("classes") and n.endswith(".dex"))]
 if not dex:
     raise SystemExit(f"{code_path} contains no DEX files")
-all_dex = b"".join(dex)
+def read_uleb128(blob, offset):
+    value = shift = 0
+    while True:
+        byte = blob[offset]
+        offset += 1
+        value |= (byte & 0x7f) << shift
+        if byte < 0x80:
+            return value, offset
+        shift += 7
+
+def defined_classes(blob):
+    if not blob.startswith(b"dex\\n"):
+        return set()
+    string_count, string_off = struct.unpack_from("<II", blob, 0x38)
+    type_count, type_off = struct.unpack_from("<II", blob, 0x40)
+    class_count, class_off = struct.unpack_from("<II", blob, 0x60)
+    strings = []
+    for i in range(string_count):
+        data_off = struct.unpack_from("<I", blob, string_off + i * 4)[0]
+        _, data_off = read_uleb128(blob, data_off)
+        end = blob.index(b"\\0", data_off)
+        strings.append(blob[data_off:end].decode("utf-8", errors="replace"))
+    type_descriptors = [
+        struct.unpack_from("<I", blob, type_off + i * 4)[0]
+        for i in range(type_count)
+    ]
+    result = set()
+    for i in range(class_count):
+        class_idx = struct.unpack_from("<I", blob, class_off + i * 32)[0]
+        result.add(strings[type_descriptors[class_idx]])
+    return result
+
+classes = set()
+for blob in dex:
+    classes.update(defined_classes(blob))
 missing = []
 for pid, entry in providers:
-    descriptor = ("L" + entry.replace(".", "/") + ";").encode()
-    found = descriptor in all_dex
+    descriptor = "L" + entry.replace(".", "/") + ";"
+    found = descriptor in classes
     print(f"{'OK' if found else 'MISSING'} {pid}: {entry}")
     if not found:
         missing.append((pid, entry))
