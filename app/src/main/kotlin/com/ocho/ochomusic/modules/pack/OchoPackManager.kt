@@ -387,28 +387,36 @@ internal object OchoPackManager {
         }
         apk.setReadOnly()
 
-        val bridges: () -> ModuleBridge = when {
-            info.official -> inProcessBridges(context, dir, parts[0], apk)
+        val bridges: List<() -> ModuleBridge> = when {
+            info.official -> inProcessBridgeSuppliers(context, dir, parts[0], apk)
             // community code never runs in ocho's own process, where it could read every file and key ocho has
             !PackSandbox.isSupported || index.nativeAbis.isNotEmpty() -> return null
-            else -> sandboxBridges(context, "${info.packId}@${info.packSha256}", apk)
+            else -> listOf(sandboxBridges(context, "${info.packId}@${info.packSha256}", apk))
         }
 
         val providers = mutableListOf<LoadedPackProvider>()
         for (spec in index.providers) {
-            val opened = runCatching {
-                val module = BridgedModule.open(bridges(), spec.entryClass)
-                // a community provider has to be what the add sheet said it was, so it can't pose as another module
-                if (!ModuleSanitizer.isValidModuleId(module.info.id) || (!info.official && module.info.id != spec.id)) {
-                    module.close()
-                    null
-                } else {
-                    LoadedPackProvider(module, spec, info)
+            var opened: LoadedPackProvider? = null
+            var lastFailure: Throwable? = null
+            for (bridge in bridges) {
+                val attempt = runCatching {
+                    val module = BridgedModule.open(bridge(), spec.entryClass)
+                    // a community provider has to be what the add sheet said it was, so it can't pose as another module
+                    if (!ModuleSanitizer.isValidModuleId(module.info.id) || (!info.official && module.info.id != spec.id)) {
+                        module.close()
+                        null
+                    } else {
+                        LoadedPackProvider(module, spec, info)
+                    }
                 }
-            }.onFailure {
-                lastError = "provider ${spec.id}: ${it.javaClass.simpleName}: ${it.message}".take(300)
-                Timber.tag(Tag).w(it, "Failed to open provider %s (%s) in pack %s", spec.id, spec.entryClass, info.packId)
-            }.getOrNull()
+                attempt.onFailure { lastFailure = it }
+                opened = attempt.getOrNull()
+                if (opened != null) break
+            }
+            if (opened == null && lastFailure != null) {
+                lastError = "provider ${spec.id}: ${lastFailure.javaClass.simpleName}: ${lastFailure.message}".take(300)
+                Timber.tag(Tag).w(lastFailure, "Failed to open provider %s (%s) in pack %s", spec.id, spec.entryClass, info.packId)
+            }
             if (opened != null) providers += opened
         }
         LoadedPack(info, providers)
@@ -418,19 +426,28 @@ internal object OchoPackManager {
     }.getOrNull()
 
     // packs signed with ocho's own key share ocho's process, like they always have
-    private fun inProcessBridges(context: Context, dir: File, safePack: String, apk: File): () -> ModuleBridge {
+    private fun inProcessBridgeSuppliers(
+        context: Context,
+        dir: File,
+        safePack: String,
+        apk: File,
+    ): List<() -> ModuleBridge> {
         val parent = BridgeOnlyParent(OchoPackManager::class.java.classLoader!!)
-        val loader: ClassLoader = if (android.os.Build.VERSION.SDK_INT >= 27) {
+        val suppliers = mutableListOf<() -> ModuleBridge>()
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
             runCatching {
                 val dexBuffers = dexEntries(apk).map { bytes ->
                     ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { rewind() }
                 }.toTypedArray()
-                InMemoryDexClassLoader(dexBuffers, parent)
-            }.getOrElse { loadDexFromDisk(context, dir, safePack, apk, parent) }
-        } else {
-            loadDexFromDisk(context, dir, safePack, apk, parent)
+                val memoryLoader = InMemoryDexClassLoader(dexBuffers, parent)
+                suppliers += { BridgedModule.loadModuleSide(memoryLoader) }
+            }.onFailure {
+                Timber.tag(Tag).w(it, "In-memory dex loading failed for pack")
+            }
         }
-        return { BridgedModule.loadModuleSide(loader) }
+        val diskLoader = runCatching { loadDexFromDisk(context, dir, safePack, apk, parent) }.getOrNull()
+        if (diskLoader != null) suppliers += { BridgedModule.loadModuleSide(diskLoader) }
+        return suppliers
     }
 
     private fun loadDexFromDisk(

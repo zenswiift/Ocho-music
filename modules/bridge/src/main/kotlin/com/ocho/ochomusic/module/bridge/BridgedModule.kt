@@ -773,6 +773,8 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
 class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::class.java.classLoader) {
     override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
         name.startsWith(SharedPackage) -> ocho.loadClass(name)
+        name.startsWith(LegacySharedPackage) ->
+            ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage), resolve)
         // a pack built before the rename asks for the module api under the old package name;
         // hand it ocho's own classes so the pack's providers implement ocho's very same interfaces
         name.startsWith(LegacyModulePackage) -> ocho.loadClass(mapLegacy(name))
@@ -793,5 +795,6 @@ class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::clas
         val SharedPackage = ModuleBridge::class.java.name.substringBeforeLast('.') + "."
         const val ModulePackage = "com.ocho.ochomusic.module."
         const val LegacyModulePackage = "com.mochyy.mochymusic.module."
+        const val LegacySharedPackage = "com.mochyy.mochymusic.module.bridge.shared."
     }
 }

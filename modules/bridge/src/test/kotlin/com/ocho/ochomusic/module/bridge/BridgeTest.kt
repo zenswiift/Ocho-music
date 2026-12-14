@@ -98,6 +98,10 @@ class BridgeTest {
             com.ocho.ochomusic.module.catalog.CatalogLocale::class.java,
             parent.loadClass("com.mochyy.mochymusic.module.catalog.CatalogLocale"),
         )
+        assertEquals(
+            com.ocho.ochomusic.module.bridge.shared.ModuleBridge::class.java,
+            parent.loadClass("com.mochyy.mochymusic.module.bridge.shared.ModuleBridge"),
+        )
     }
 
     @Test
