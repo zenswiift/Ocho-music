@@ -774,7 +774,7 @@ class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::clas
     override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
         name.startsWith(SharedPackage) -> ocho.loadClass(name)
         name.startsWith(LegacySharedPackage) ->
-            ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage), resolve)
+            ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage))
         // a pack built before the rename asks for the module api under the old package name;
         // hand it ocho's own classes so the pack's providers implement ocho's very same interfaces
         name.startsWith(LegacyModulePackage) -> ocho.loadClass(mapLegacy(name))
