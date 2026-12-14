@@ -95,6 +95,10 @@ class BridgeTest {
         val parent = BridgeOnlyParent(javaClass.classLoader)
         assertEquals(OchoModule::class.java, parent.loadClass("com.mochyy.mochymusic.module.MochyModule"))
         assertEquals(
+            Class.forName("com.ocho.ochomusic.module.OchoModuleKt"),
+            parent.loadClass("com.mochyy.mochymusic.module.MochyModuleKt"),
+        )
+        assertEquals(
             com.ocho.ochomusic.module.catalog.CatalogLocale::class.java,
             parent.loadClass("com.mochyy.mochymusic.module.catalog.CatalogLocale"),
         )

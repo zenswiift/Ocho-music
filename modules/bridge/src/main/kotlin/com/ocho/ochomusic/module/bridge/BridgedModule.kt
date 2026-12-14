@@ -786,6 +786,8 @@ class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::clas
         val renamed = when {
             rest == "MochyModule" || rest.startsWith("MochyModule$") ->
                 "OchoModule" + rest.removePrefix("MochyModule")
+            rest == "MochyModuleKt" || rest.startsWith("MochyModuleKt$") ->
+                "OchoModuleKt" + rest.removePrefix("MochyModuleKt")
             else -> rest
         }
         return ModulePackage + renamed
