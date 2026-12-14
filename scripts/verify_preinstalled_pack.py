@@ -113,9 +113,6 @@ def defined_classes(blob):
     for i in range(class_count):
         class_idx = struct.unpack_from("<I", blob, class_off + i * 32)[0]
         result.add(strings[type_descriptors[class_idx]])
-    print(f"DEX {blob[:8]!r}: {len(blob)} bytes, {string_count} strings, {type_count} types, {class_count} class defs")
-    print("  sample classes:", ", ".join(sorted(result)[:12]))
-    print("  legacy pack classes:", ", ".join(sorted(x for x in result if x.startswith("Lcom/mochyy/pack/"))[:20]) or "(none)")
     return result
 
 classes = set()
@@ -125,9 +122,9 @@ missing = []
 for pid, entry in providers:
     descriptor = "L" + entry.replace(".", "/") + ";"
     found = descriptor in classes
-    print(f"{'OK' if found else 'MISSING'} {pid}: {entry}")
+    print(f"{'OK' if found else 'MISSING'} provider entry for {pid}")
     if not found:
         missing.append((pid, entry))
-print(f"Pack {pack_id} ({pack_name}) API {api}: {len(providers)} providers, {len(dex)} DEX files")
+print(f"Bundled pack API {api}: {len(providers)} providers, {len(dex)} DEX files")
 if missing:
     raise SystemExit("provider entry class(es) are absent from the embedded APK")
