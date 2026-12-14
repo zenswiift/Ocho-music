@@ -738,7 +738,7 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
 }
 
 /** parent of a module or .ochopck class loader: only java/android boot classes and the bridge shared package cross */
-class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::class.java.classLoader) {
+class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(ocho) {
     override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
         name.startsWith(SharedPackage) -> ocho.loadClass(name)
         // a pack built before the rename asks for the module api under the old package name;
