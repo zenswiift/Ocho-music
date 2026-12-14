@@ -708,13 +708,20 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
             // the pack's own module side first: its api, wire and serializers are one self-consistent
             // copy inside the pack dex, and only the shared interfaces cross to ocho. the dex now
             // loads from memory, so the old file-loading refusal no longer applies
+            var failure: Throwable? = null
             for (name in listOf(LegacyModuleSideClass, ModuleSideClass)) {
                 val bridge = runCatching {
                     loader.loadClass(name).getDeclaredConstructor().newInstance() as ModuleBridge
-                }.getOrNull()
+                }.onFailure { failure = it }.getOrNull()
                 if (bridge != null) return bridge
             }
-            return ModuleSide(loader)
+            // no silent fallback: the host module side cannot cast pack providers to ocho's api,
+            // so surface why the pack's own bridge refused to load instead of masking it
+            throw IllegalStateException(
+                "pack bridge load failed: ${failure?.javaClass?.simpleName}: ${failure?.message}" +
+                    (failure?.cause?.let { " caused by ${it.javaClass.simpleName}: ${it.message}" } ?: ""),
+                failure,
+            )
         }
 
         // shown after "Sign in again ·" when a pack can't answer what its account is doing
