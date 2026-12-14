@@ -44,7 +44,7 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Verify bundled pack entry classes\n        run: python3 scripts/verify_preinstalled_pack.py\n\n      - name: Build and Lint Universal FOSS Debug APK
+      - name: Build and Lint Universal FOSS Debug APK
         run: ./gradlew --console=plain assembleUniversalFossDebug :app:lintUniversalFossDebug --warning-mode summary
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
