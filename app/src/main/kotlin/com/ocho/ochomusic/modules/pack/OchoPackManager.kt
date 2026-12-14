@@ -400,7 +400,16 @@ internal object OchoPackManager {
         // load the pack dex from memory: some phones refuse dex files sitting in writable app folders,
         // which showed up as every provider class "not found" even though the pack was intact
         val loader: ClassLoader = if (android.os.Build.VERSION.SDK_INT >= 27) {
-            InMemoryDexClassLoader(dexEntries(apk).map { java.nio.ByteBuffer.wrap(it) }.toTypedArray(), parent)
+            // InMemoryDexClassLoader consumes direct buffers. ByteBuffer.wrap() creates heap
+            // buffers, which can leave the loader unable to resolve classes from the pack DEX.
+            val dexBuffers = dexEntries(apk).map { dex ->
+                java.nio.ByteBuffer.allocateDirect(dex.size).apply {
+                    put(dex)
+                    flip()
+                }
+            }.toTypedArray()
+            require(dexBuffers.isNotEmpty()) { "Pack code APK contains no DEX files" }
+            InMemoryDexClassLoader(dexBuffers, parent)
         } else {
             val nativeDir = CodeModules.unpackNativeLibs(apk, dir)
             val optimized = File(context.codeCacheDir, "ocho_packs/$safePack").apply { mkdirs() }
