@@ -113,6 +113,9 @@ def defined_classes(blob):
     for i in range(class_count):
         class_idx = struct.unpack_from("<I", blob, class_off + i * 32)[0]
         result.add(strings[type_descriptors[class_idx]])
+    print(f"DEX {blob[:8]!r}: {len(blob)} bytes, {string_count} strings, {type_count} types, {class_count} class defs")
+    print("  sample classes:", ", ".join(sorted(result)[:12]))
+    print("  legacy pack classes:", ", ".join(sorted(x for x in result if x.startswith("Lcom/mochyy/pack/"))[:20]) or "(none)")
     return result
 
 classes = set()
