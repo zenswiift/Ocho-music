@@ -59,7 +59,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.io.encoding.Base64
 
-class ModuleSide(private val entryLoader: ClassLoader? = null) : ModuleBridge, SurfaceBridge {
+class ModuleSide @JvmOverloads constructor(private val entryLoader: ClassLoader? = null) : ModuleBridge, SurfaceBridge {
 
     private lateinit var module: OchoModule
 

@@ -704,10 +704,18 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
         private const val LegacyModuleSideClass = "com.mochyy.mochymusic.module.bridge.ModuleSide"
 
         /** a fresh module-side bridge from a pack or zip class loader, old package name included */
-        fun loadModuleSide(loader: ClassLoader): ModuleBridge =
-            // ocho's own module side, pointed at the pack loader for the entry class: the pack's copy
-            // sits under the old package name and some phones refuse to load it from the pack dex
-            ModuleSide(loader)
+        fun loadModuleSide(loader: ClassLoader): ModuleBridge {
+            // the pack's own module side first: its api, wire and serializers are one self-consistent
+            // copy inside the pack dex, and only the shared interfaces cross to ocho. the dex now
+            // loads from memory, so the old file-loading refusal no longer applies
+            for (name in listOf(LegacyModuleSideClass, ModuleSideClass)) {
+                val bridge = runCatching {
+                    loader.loadClass(name).getDeclaredConstructor().newInstance() as ModuleBridge
+                }.getOrNull()
+                if (bridge != null) return bridge
+            }
+            return ModuleSide(loader)
+        }
 
         // shown after "Sign in again ·" when a pack can't answer what its account is doing
         private const val StoppedAnswering = "it stopped answering"
@@ -773,30 +781,16 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
 class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::class.java.classLoader) {
     override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
         name.startsWith(SharedPackage) -> ocho.loadClass(name)
+        // a pack built before the rename asks for the shared interfaces under the old package name;
+        // hand it ocho's own classes so both sides speak through the very same interfaces.
+        // everything else in the pack, its module api included, comes from the pack dex itself
         name.startsWith(LegacySharedPackage) ->
             ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage))
-        // a pack built before the rename asks for the module api under the old package name;
-        // hand it ocho's own classes so the pack's providers implement ocho's very same interfaces
-        name.startsWith(LegacyModulePackage) -> ocho.loadClass(mapLegacy(name))
         else -> super.loadClass(name, resolve)
-    }
-
-    private fun mapLegacy(name: String): String {
-        val rest = name.removePrefix(LegacyModulePackage)
-        val renamed = when {
-            rest == "MochyModule" || rest.startsWith("MochyModule$") ->
-                "OchoModule" + rest.removePrefix("MochyModule")
-            rest == "MochyModuleKt" || rest.startsWith("MochyModuleKt$") ->
-                "OchoModuleKt" + rest.removePrefix("MochyModuleKt")
-            else -> rest
-        }
-        return ModulePackage + renamed
     }
 
     private companion object {
         val SharedPackage = ModuleBridge::class.java.name.substringBeforeLast('.') + "."
-        const val ModulePackage = "com.ocho.ochomusic.module."
-        const val LegacyModulePackage = "com.mochyy.mochymusic.module."
         const val LegacySharedPackage = "com.mochyy.mochymusic.module.bridge.shared."
     }
 }
