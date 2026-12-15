@@ -68,3 +68,9 @@ jobs:
           path: app/build/outputs/apk/universalFoss/debug/*.apk
           # a debug apk is only for trying the build, after a week it's just eating actions storage
           retention-days: 7
+
+      # Keep JVM unit tests visible in CI. The old workflow only assembled the APK,
+      # so bridge and pack regression tests could silently remain unexecuted.
+      - name: Run JVM unit tests
+        run: |
+          ./gradlew testUniversalFossDebugUnitTest :modules:bridge:test :modules:pack:test --no-configuration-cache --console=plain --warning-mode summary
