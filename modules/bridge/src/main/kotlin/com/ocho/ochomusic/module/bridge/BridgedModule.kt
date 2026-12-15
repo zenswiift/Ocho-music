@@ -697,12 +697,37 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
     private class WithBoth(bridge: ModuleBridge, about: Wire.About) : BridgedModule(bridge, about), ServerListModule, ItemListModule
 
     companion object {
-        /** host ModuleSide pointed at the pack class loader so entry classes load from the pack dex */
-        fun loadModuleSide(loader: ClassLoader): ModuleBridge =
-            // always use ocho's ModuleSide; the pack only supplies the entry provider classes.
-            // BridgeOnlyParent maps legacy module API packages so pack classes implement ocho interfaces.
-            // PackThreadBridge keeps the pack loader as thread context for services inside the pack.
-            PackThreadBridge(ModuleSide(loader), loader)
+        const val ModuleSideClass = "com.ocho.ochomusic.module.bridge.ModuleSide"
+
+        // packs built before the rename carry the bridge under the old package name; they still load,
+        // because only the shared interfaces cross and BridgeOnlyParent maps those to ocho's own
+        private const val LegacyModuleSideClass = "com.mochyy.mochymusic.module.bridge.ModuleSide"
+
+        /** a fresh module-side bridge from a pack or zip class loader, old package name included */
+        fun loadModuleSide(loader: ClassLoader): ModuleBridge {
+            // the pack's own module side first: its api, wire and serializers are one self-consistent
+            // copy inside the pack dex, and only the shared interfaces cross to ocho. the dex now
+            // loads from memory, so the old file-loading refusal no longer applies
+            var failure: Throwable? = null
+            for (name in listOf(LegacyModuleSideClass, ModuleSideClass)) {
+                val bridge = runCatching {
+                    // the pack's own code looks its services up through the thread context
+                    // class loader; left as ocho's, those lookups find ocho's copies (or
+                    // nothing) and the pack bridge dies before it can open a provider
+                    withPackLoader(loader) {
+                        loader.loadClass(name).getDeclaredConstructor().newInstance() as ModuleBridge
+                    }
+                }.onFailure { if (failure == null) failure = it }.getOrNull()
+                if (bridge != null) return PackThreadBridge(bridge, loader)
+            }
+            // no silent fallback: the host module side cannot cast pack providers to ocho's api,
+            // so surface why the pack's own bridge refused to load instead of masking it
+            throw IllegalStateException(
+                "pack bridge load failed: ${failure?.javaClass?.simpleName}: ${failure?.message}" +
+                    (failure?.cause?.let { " caused by ${it.javaClass.simpleName}: ${it.message}" } ?: ""),
+                failure,
+            )
+        }
 
         // shown after "Sign in again ·" when a pack can't answer what its account is doing
         private const val StoppedAnswering = "it stopped answering"
@@ -801,9 +826,9 @@ private class PackThreadBridge(
     override fun surfaceTick(): Boolean = withPackLoader(loader) { surface?.surfaceTick() ?: false }
     override fun surfaceCopyFrame(pixels: IntArray, lastSeq: Long): Long =
         withPackLoader(loader) { surface?.surfaceCopyFrame(pixels, lastSeq) ?: -1L }
-    override fun surfaceSetPaused(paused: Boolean) = withPackLoader(loader) { surface?.surfaceSetPaused(paused) }
-    override fun surfaceKey(keyCode: Int, pressed: Boolean) = withPackLoader(loader) { surface?.surfaceKey(keyCode, pressed) }
-    override fun surfaceTurn(delta: Int) = withPackLoader(loader) { surface?.surfaceTurn(delta) }
+    override fun surfaceSetPaused(paused: Boolean) { withPackLoader(loader) { surface?.surfaceSetPaused(paused) } }
+    override fun surfaceKey(keyCode: Int, pressed: Boolean) { withPackLoader(loader) { surface?.surfaceKey(keyCode, pressed) } }
+    override fun surfaceTurn(delta: Int) { withPackLoader(loader) { surface?.surfaceTurn(delta) } }
     override fun surfaceLastError(): String = withPackLoader(loader) { surface?.surfaceLastError() ?: "" }
 }
 
@@ -811,29 +836,16 @@ private class PackThreadBridge(
 class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::class.java.classLoader) {
     override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
         name.startsWith(SharedPackage) -> ocho.loadClass(name)
-        // shared bridge interfaces under the old package name
+        // a pack built before the rename asks for the shared interfaces under the old package name;
+        // hand it ocho's own classes so both sides speak through the very same interfaces.
+        // everything else in the pack, its module api included, comes from the pack dex itself
         name.startsWith(LegacySharedPackage) ->
             ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage))
-        // module API under the old package name (interfaces the pack implements)
-        name.startsWith(LegacyModulePackage) -> ocho.loadClass(mapLegacy(name))
         else -> super.loadClass(name, resolve)
-    }
-
-    private fun mapLegacy(name: String): String {
-        val rest = name.removePrefix(LegacyModulePackage)
-        val renamed = when {
-            rest == "MochyModule" || rest.startsWith("MochyModule$") ->
-                "OchoModule" + rest.removePrefix("MochyModule")
-            rest.startsWith("Mochy") -> "Ocho" + rest.removePrefix("Mochy")
-            else -> rest
-        }
-        return ModulePackage + renamed
     }
 
     private companion object {
         val SharedPackage = ModuleBridge::class.java.name.substringBeforeLast('.') + "."
         const val LegacySharedPackage = "com.mochyy.mochymusic.module.bridge.shared."
-        const val ModulePackage = "com.ocho.ochomusic.module."
-        const val LegacyModulePackage = "com.mochyy.mochymusic.module."
     }
 }
