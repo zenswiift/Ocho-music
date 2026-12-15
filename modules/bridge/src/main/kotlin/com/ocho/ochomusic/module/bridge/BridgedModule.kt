@@ -711,9 +711,14 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
             var failure: Throwable? = null
             for (name in listOf(LegacyModuleSideClass, ModuleSideClass)) {
                 val bridge = runCatching {
-                    loader.loadClass(name).getDeclaredConstructor().newInstance() as ModuleBridge
+                    // the pack's own code looks its services up through the thread context
+                    // class loader; left as ocho's, those lookups find ocho's copies (or
+                    // nothing) and the pack bridge dies before it can open a provider
+                    withPackLoader(loader) {
+                        loader.loadClass(name).getDeclaredConstructor().newInstance() as ModuleBridge
+                    }
                 }.onFailure { if (failure == null) failure = it }.getOrNull()
-                if (bridge != null) return bridge
+                if (bridge != null) return PackThreadBridge(bridge, loader)
             }
             // no silent fallback: the host module side cannot cast pack providers to ocho's api,
             // so surface why the pack's own bridge refused to load instead of masking it
@@ -782,6 +787,49 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
             }
         }
     }
+}
+
+/** runs [block] with the pack's class loader as the thread context loader, then restores ocho's */
+internal inline fun <T> withPackLoader(loader: ClassLoader, block: () -> T): T {
+    val thread = Thread.currentThread()
+    val previous = thread.contextClassLoader
+    thread.contextClassLoader = loader
+    try {
+        return block()
+    } finally {
+        thread.contextClassLoader = previous
+    }
+}
+
+/**
+ * a pack bridge that always enters pack code with the pack's own class loader in place:
+ * service lookups inside the pack (http engine, script engine, coroutines) resolve against
+ * the pack dex instead of ocho's, on every call and not just the first
+ */
+private class PackThreadBridge(
+    private val delegate: ModuleBridge,
+    private val loader: ClassLoader,
+) : ModuleBridge, SurfaceBridge {
+    override fun open(entry: String): String = withPackLoader(loader) { delegate.open(entry) }
+    override fun attach(host: HostBridge) = withPackLoader(loader) { delegate.attach(host) }
+    override fun ask(method: String, args: String): String = withPackLoader(loader) { delegate.ask(method, args) }
+    override fun start(id: Long, method: String, args: String, data: ByteArray?, reply: BridgeReply) =
+        withPackLoader(loader) { delegate.start(id, method, args, data, reply) }
+    override fun cancel(id: Long) = withPackLoader(loader) { delegate.cancel(id) }
+    override fun close() = withPackLoader(loader) { delegate.close() }
+
+    private val surface: SurfaceBridge? get() = delegate as? SurfaceBridge
+    override fun hasSurface(): Boolean = withPackLoader(loader) { surface?.hasSurface() ?: false }
+    override fun surfaceStart(assetPath: String, dataDir: String, extraPaths: Array<String>?): Int =
+        withPackLoader(loader) { surface?.surfaceStart(assetPath, dataDir, extraPaths) ?: -1 }
+    override fun surfaceSize(): IntArray = withPackLoader(loader) { surface?.surfaceSize() ?: intArrayOf(0, 0) }
+    override fun surfaceTick(): Boolean = withPackLoader(loader) { surface?.surfaceTick() ?: false }
+    override fun surfaceCopyFrame(pixels: IntArray, lastSeq: Long): Long =
+        withPackLoader(loader) { surface?.surfaceCopyFrame(pixels, lastSeq) ?: -1L }
+    override fun surfaceSetPaused(paused: Boolean) = withPackLoader(loader) { surface?.surfaceSetPaused(paused) }
+    override fun surfaceKey(keyCode: Int, pressed: Boolean) = withPackLoader(loader) { surface?.surfaceKey(keyCode, pressed) }
+    override fun surfaceTurn(delta: Int) = withPackLoader(loader) { surface?.surfaceTurn(delta) }
+    override fun surfaceLastError(): String = withPackLoader(loader) { surface?.surfaceLastError() ?: "" }
 }
 
 /** parent of a module or .ochopck class loader: only java/android boot classes and the bridge shared package cross */

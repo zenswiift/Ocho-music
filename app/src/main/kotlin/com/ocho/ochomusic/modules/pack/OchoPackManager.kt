@@ -413,7 +413,9 @@ internal object OchoPackManager {
                 opened = attempt.getOrNull()
                 if (opened != null) break
             }
-            if (opened == null && lastFailure != null) {
+            if (opened == null && lastFailure != null && lastError == null) {
+                // keep the first provider failure: later ones are the same root cause and
+                // overwriting it hid which attempt actually failed
                 lastError = "provider ${spec.id}: ${lastFailure.javaClass.simpleName}: ${lastFailure.message}".take(300)
                 Timber.tag(Tag).w(lastFailure, "Failed to open provider %s (%s) in pack %s", spec.id, spec.entryClass, info.packId)
             }
