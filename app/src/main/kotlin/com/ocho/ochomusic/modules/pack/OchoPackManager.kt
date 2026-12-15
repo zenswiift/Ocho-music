@@ -33,6 +33,7 @@ import timber.log.Timber
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.zip.ZipFile
@@ -130,6 +131,7 @@ internal object OchoPackManager {
         preinstalled: Boolean,
         open: () -> InputStream?,
     ): PackCheckOutcome {
+        lastError = null
         // a folder of its own for the preinstalled one, and one per check by hand, so several packs picked at once each keep their file until added
         val stageDir = if (preinstalled) {
             File(context.cacheDir, "pack_preinstall").apply {
@@ -178,15 +180,18 @@ internal object OchoPackManager {
         var dexCount = 0
         var bundled = index.modules.map { BundledModule(it) }
         val tempDir = File(stageDir, "sig_probe").apply { mkdirs() }
-        runCatching {
+        val probe = runCatching {
             val extracted = OchoPackReader.extractPayload(stagedFile, verified.header, tempDir)
             val apk = extracted[index.codePath]
-            if (apk != null && apk.isFile) {
-                // the apk's own signature already covers a pack inside it, and debug builds aren't signed with the release key
-                official = preinstalled || CodeModules.signedLikeOcho(context, apk)
-                signerSha256 = CodeModules.signerFingerprints(context, apk).firstOrNull() ?: signerSha256
-                dexCount = dexEntries(apk).size
-            }
+                ?: throw IOException("Compiled code payload is missing: ${index.codePath}")
+            if (!apk.isFile) throw IOException("Compiled code payload is not a file")
+            dexCount = dexEntries(apk).size
+            if (dexCount == 0) throw IOException("Compiled code APK contains no DEX files")
+
+            // the apk's own signature already covers a pack inside it, and debug builds aren't signed with the release key
+            official = preinstalled || CodeModules.signedLikeOcho(context, apk)
+            signerSha256 = CodeModules.signerFingerprints(context, apk).firstOrNull() ?: signerSha256
+
             // the compiler already ran these rules, but a pack can be made without it, so the phone runs them again
             bundled = bundled.map { b ->
                 val zip = b.entry.zipPath?.let { extracted[it] } ?: return@map b
@@ -194,6 +199,12 @@ internal object OchoPackManager {
             }
         }
         tempDir.deleteRecursively()
+        probe.exceptionOrNull()?.let { error ->
+            stagedFile.delete()
+            lastError = "Pack payload inspection failed: ${error.message ?: error.javaClass.simpleName}".take(300)
+            Timber.tag(Tag).w(error, "Couldn't inspect payload for pack %s", index.packId)
+            return PackCheckOutcome.Invalid(lastError!!)
+        }
 
         // community code only runs in the sandbox, so turn away what the sandbox can't hold before anyone says yes
         if (!official) {
