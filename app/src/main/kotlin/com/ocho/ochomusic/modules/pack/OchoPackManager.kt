@@ -452,14 +452,22 @@ internal object OchoPackManager {
                 val dexBuffers = dexEntries(apk).map { bytes ->
                     ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { rewind() }
                 }.toTypedArray()
+                if (dexBuffers.isEmpty()) throw IOException("No DEX files found in pack APK")
                 val memoryLoader = InMemoryDexClassLoader(dexBuffers, parent)
                 suppliers += { BridgedModule.loadModuleSide(memoryLoader) }
             }.onFailure {
                 Timber.tag(Tag).w(it, "In-memory dex loading failed for pack")
             }
         }
-        // no disk fallback: this phone refuses dex from writable folders, and its failure
-        // was masking the real in-memory error in the pack error card
+        // The APK is stored in Ocho's private files directory and marked read-only before
+        // reaching this point. Keep a DexClassLoader fallback for devices where the in-memory
+        // loader cannot resolve classes from a multi-dex payload.
+        runCatching {
+            val diskLoader = loadDexFromDisk(context, dir, safePack, apk, parent)
+            suppliers += { BridgedModule.loadModuleSide(diskLoader) }
+        }.onFailure {
+            Timber.tag(Tag).w(it, "APK-backed dex loading failed for pack")
+        }
         return suppliers
     }
 
