@@ -699,11 +699,35 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
     companion object {
         const val ModuleSideClass = "com.ocho.ochomusic.module.bridge.ModuleSide"
 
-        /** host ModuleSide pointed at the pack class loader so entry classes load from the pack dex */
-        fun loadModuleSide(loader: ClassLoader): ModuleBridge =
-            // The pack contains provider classes only. Use Ocho's bridge implementation and map
-            // the legacy Mochy API interfaces to Ocho's host interfaces in BridgeOnlyParent.
-            PackThreadBridge(ModuleSide(loader), loader)
+        // packs built before the rename carry the bridge under the old package name; they still load,
+        // because only the shared interfaces cross and BridgeOnlyParent maps those to ocho's own
+        private const val LegacyModuleSideClass = "com.mochyy.mochymusic.module.bridge.ModuleSide"
+
+        /** a fresh module-side bridge from a pack or zip class loader, old package name included */
+        fun loadModuleSide(loader: ClassLoader): ModuleBridge {
+            // the pack's own module side first: its api, wire and serializers are one self-consistent
+            // copy inside the pack dex, and only the shared interfaces cross to ocho. the dex now
+            // loads from memory, so the old file-loading refusal no longer applies
+            var failure: Throwable? = null
+            for (name in listOf(LegacyModuleSideClass, ModuleSideClass)) {
+                val bridge = runCatching {
+                    // the pack's own code looks its services up through the thread context
+                    // class loader; left as ocho's, those lookups find ocho's copies (or
+                    // nothing) and the pack bridge dies before it can open a provider
+                    withPackLoader(loader) {
+                        loader.loadClass(name).getDeclaredConstructor().newInstance() as ModuleBridge
+                    }
+                }.onFailure { if (failure == null) failure = it }.getOrNull()
+                if (bridge != null) return PackThreadBridge(bridge, loader)
+            }
+            // no silent fallback: the host module side cannot cast pack providers to ocho's api,
+            // so surface why the pack's own bridge refused to load instead of masking it
+            throw IllegalStateException(
+                "pack bridge load failed: ${failure?.javaClass?.simpleName}: ${failure?.message}" +
+                    (failure?.cause?.let { " caused by ${it.javaClass.simpleName}: ${it.message}" } ?: ""),
+                failure,
+            )
+        }
 
         // shown after "Sign in again ·" when a pack can't answer what its account is doing
         private const val StoppedAnswering = "it stopped answering"
@@ -808,26 +832,44 @@ private class PackThreadBridge(
     override fun surfaceLastError(): String = withPackLoader(loader) { surface?.surfaceLastError() ?: "" }
 }
 
-/** parent for pack code: host API + app libs resolve here; provider classes stay in pack dex */
-class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(ocho) {
+/** parent of a module or .ochopck class loader: only java/android boot classes and the bridge shared package cross */
+class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::class.java.classLoader) {
     override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
-        // Keep old bridge transport interfaces binary-identical to Ocho's host interfaces.
+        name.startsWith(SharedPackage) -> ocho.loadClass(name)
+        // a pack built before the rename asks for the shared interfaces under the old package name;
+        // hand it ocho's own classes so both sides speak through the very same interfaces.
+        // everything else in the pack, its module api included, comes from the pack dex itself
         name.startsWith(LegacySharedPackage) ->
             ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage))
-        // Legacy provider bytecode implements Mochy's module API. Resolve those interface names
-        // to Ocho's corresponding host types so casts in ModuleSide and the registry succeed.
-        name.startsWith(LegacyModulePackage) -> ocho.loadClass(mapLegacy(name))
-        // Everything else (kotlin, android, app, and SharedPackage) comes from the app ClassLoader
-        // via normal parent delegation. Pack entry classes are found by the child dex loader.
+        // a pack built before the rename also asks for the module api under the old package
+        // name. hand it ocho's own api classes (the pack's own bridge code under
+        // bridge.* stays the pack's, so its wire and serializers stay self-consistent),
+        // otherwise pack providers implement a second copy of the api and no cast or
+        // interface call between ocho and the pack can ever line up
+        name.startsWith(LegacyModulePackage) && !name.startsWith(LegacyBridgePackage) ->
+            loadFromOchoOrPack(mapLegacyModule(name), name)
+        // kotlin and its libraries must be one copy on both sides too: api method
+        // signatures mention them, and two copies make the same method look different
+        LibraryPrefixes.any { name.startsWith(it) } -> loadFromOchoOrPack(name, name)
         else -> super.loadClass(name, resolve)
     }
 
-    private fun mapLegacy(name: String): String {
+    // ocho's copy when it has one; when it does not, throw so the pack loader
+    // defines the pack's own copy from its dex instead
+    private fun loadFromOchoOrPack(ochoName: String, packName: String): Class<*> =
+        try {
+            ocho.loadClass(ochoName)
+        } catch (missing: ClassNotFoundException) {
+            throw ClassNotFoundException(packName, missing)
+        }
+
+    private fun mapLegacyModule(name: String): String {
         val rest = name.removePrefix(LegacyModulePackage)
         val renamed = when {
             rest == "MochyModule" || rest.startsWith("MochyModule$") ->
                 "OchoModule" + rest.removePrefix("MochyModule")
-            rest.startsWith("Mochy") -> "Ocho" + rest.removePrefix("Mochy")
+            rest == "MochyModuleKt" || rest.startsWith("MochyModuleKt$") ->
+                "OchoModuleKt" + rest.removePrefix("MochyModuleKt")
             else -> rest
         }
         return ModulePackage + renamed
@@ -835,8 +877,10 @@ class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(ocho) {
 
     private companion object {
         val SharedPackage = ModuleBridge::class.java.name.substringBeforeLast('.') + "."
-        const val LegacySharedPackage = "com.mochyy.mochymusic.module.bridge.shared."
         const val ModulePackage = "com.ocho.ochomusic.module."
         const val LegacyModulePackage = "com.mochyy.mochymusic.module."
+        const val LegacyBridgePackage = "com.mochyy.mochymusic.module.bridge."
+        const val LegacySharedPackage = "com.mochyy.mochymusic.module.bridge.shared."
+        val LibraryPrefixes = listOf("kotlin.", "kotlinx.", "androidx.", "org.jetbrains.")
     }
 }
