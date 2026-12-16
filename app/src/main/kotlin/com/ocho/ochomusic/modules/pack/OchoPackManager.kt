@@ -455,18 +455,6 @@ internal object OchoPackManager {
         }.onFailure {
             Timber.tag(Tag).w(it, "APK-backed dex loading failed for pack")
         }
-        if (android.os.Build.VERSION.SDK_INT >= 27) {
-            runCatching {
-                val dexBuffers = dexEntries(apk).map { bytes ->
-                    ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { rewind() }
-                }.toTypedArray()
-                if (dexBuffers.isEmpty()) throw IOException("No DEX files found in pack APK")
-                val memoryLoader = PackInMemoryDexClassLoader(dexBuffers, parent)
-                suppliers += { BridgedModule.loadModuleSide(memoryLoader) }
-            }.onFailure {
-                Timber.tag(Tag).w(it, "In-memory dex loading failed for pack")
-            }
-        }
         return suppliers
     }
 
@@ -481,9 +469,6 @@ internal object OchoPackManager {
         val optimized = File(context.codeCacheDir, "ocho_packs/$safePack").apply { mkdirs() }
         return PackDexClassLoader(apk.path, optimized.path, nativeDir?.path, parent)
     }
-
-    private fun isPackImpl(name: String): Boolean =
-        name.startsWith("com.mochyy.pack.") || name.startsWith("com.ocho.pack.")
 
     /**
      * Child-first for pack implementation packages so provider entry classes are taken from the
@@ -508,22 +493,6 @@ internal object OchoPackManager {
         }
     }
 
-    private class PackInMemoryDexClassLoader(
-        dexBuffers: Array<ByteBuffer>,
-        parent: ClassLoader,
-    ) : InMemoryDexClassLoader(dexBuffers, parent) {
-        override fun loadClass(name: String, resolve: Boolean): Class<*> {
-            if (name.startsWith("com.mochyy.pack.") || name.startsWith("com.ocho.pack.")) {
-                findLoadedClass(name)?.let { return it }
-                return try {
-                    findClass(name).also { if (resolve) resolveClass(it) }
-                } catch (e: ClassNotFoundException) {
-                    super.loadClass(name, resolve)
-                }
-            }
-            return super.loadClass(name, resolve)
-        }
-    }
 
     // each provider gets its own line into the sandbox, and the pack's dex is read from disk whenever the sandbox needs it again
     private fun sandboxBridges(context: Context, packKey: String, apk: File): () -> ModuleBridge =
