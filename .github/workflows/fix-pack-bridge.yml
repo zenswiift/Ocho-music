@@ -12,10 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Apply pack ClassLoader child-first fix
+      - name: Remove final InMemoryDexClassLoader subclass
         run: |
           set -euo pipefail
-          python3 scripts/fix_pack_classloader.py
+          python3 scripts/fix_pack_classloader_compile.py
 
       - name: Commit and push
         run: |
@@ -26,5 +26,5 @@ jobs:
             echo "No changes"
             exit 0
           fi
-          git commit -m "fix: child-first ClassLoader for pack provider entry classes"
+          git commit -m "fix: use only PackDexClassLoader (InMemoryDexClassLoader is final)"
           git push
