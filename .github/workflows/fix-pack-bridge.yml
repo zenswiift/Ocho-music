@@ -12,12 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Restore and fix BridgedModule.kt
+      - name: Fix BridgeOnlyParent to use app ClassLoader
         run: |
           set -euo pipefail
-          FILE="modules/bridge/src/main/kotlin/com/ocho/ochomusic/module/bridge/BridgedModule.kt"
-          curl -fsSL "https://raw.githubusercontent.com/zenswiift/Ocho-music/5a28cffebef580e9c1923c98c6176cad6a155917/modules/bridge/src/main/kotlin/com/ocho/ochomusic/module/bridge/BridgedModule.kt" -o "$FILE"
-          python3 scripts/fix_bridged_module.py
+          python3 scripts/fix_bridge_parent.py
 
       - name: Commit and push
         run: |
@@ -28,5 +26,5 @@ jobs:
             echo "No changes"
             exit 0
           fi
-          git commit -m "fix: host ModuleSide + full legacy module API mapping for packs"
+          git commit -m "fix: BridgeOnlyParent uses app ClassLoader so pack deps resolve"
           git push
