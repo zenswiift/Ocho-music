@@ -839,7 +839,13 @@ internal class LegacyBridgeAdapter(
     private val surface: com.mochyy.mochymusic.module.bridge.shared.SurfaceBridge?
         get() = delegate as? com.mochyy.mochymusic.module.bridge.shared.SurfaceBridge
 
-    override fun open(entry: String): String = delegate.open(entry)
+    // answers carry sealed-type tags under the pack's old package name; retag them to
+    // ocho's, and ocho's questions back to the pack's, or every page of songs fails to read
+    private fun fromPack(json: String) = Wire.retagTypes(json, LegacyPackage, OchoPackage)
+
+    private fun toPack(json: String) = Wire.retagTypes(json, OchoPackage, LegacyPackage)
+
+    override fun open(entry: String): String = fromPack(delegate.open(entry))
 
     override fun attach(host: HostBridge) {
         delegate.attach(object : com.mochyy.mochymusic.module.bridge.shared.HostBridge {
@@ -862,17 +868,17 @@ internal class LegacyBridgeAdapter(
         })
     }
 
-    override fun ask(method: String, args: String): String = delegate.ask(method, args)
+    override fun ask(method: String, args: String): String = fromPack(delegate.ask(method, toPack(args)))
 
     override fun start(id: Long, method: String, args: String, data: ByteArray?, reply: BridgeReply) {
         delegate.start(
             id,
             method,
-            args,
+            toPack(args),
             data,
             object : com.mochyy.mochymusic.module.bridge.shared.BridgeReply {
-                override fun step(json: String) = reply.step(json)
-                override fun done(json: String) = reply.done(json)
+                override fun step(json: String) = reply.step(fromPack(json))
+                override fun done(json: String) = reply.done(fromPack(json))
                 override fun failed(message: String) = reply.failed(message)
             },
         )
@@ -894,6 +900,11 @@ internal class LegacyBridgeAdapter(
         surface?.surfaceKey(keyCode, pressed) ?: Unit
     override fun surfaceTurn(delta: Int) = surface?.surfaceTurn(delta) ?: Unit
     override fun surfaceLastError(): String = surface?.surfaceLastError() ?: ""
+
+    private companion object {
+        const val LegacyPackage = "com.mochyy.mochymusic."
+        const val OchoPackage = "com.ocho.ochomusic."
+    }
 }
 
 /**

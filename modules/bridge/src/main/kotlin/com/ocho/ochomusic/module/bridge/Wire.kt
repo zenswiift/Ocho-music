@@ -100,6 +100,38 @@ internal object Wire {
 
     fun parse(text: String): JsonElement = runCatching { json.parseToJsonElement(text) }.getOrDefault(JsonNull)
 
+    /**
+     * sealed types cross the bridge with their full class name as the "type" tag, so a
+     * pre-rename pack tags every song com.mochyy.mochymusic...SongItem and ocho's decoder
+     * knows no such type: the whole page failed to read and home and search came back
+     * empty even though the pack had answered. retag between the two package names,
+     * leaving every other string (titles, urls, lyrics) exactly as it was
+     */
+    fun retagTypes(text: String, from: String, to: String): String {
+        if (!text.contains(from)) return text
+        val parsed = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return text
+        fun walk(element: JsonElement): JsonElement = when (element) {
+            is JsonObject -> JsonObject(element.mapValues { (key, value) ->
+                val tag = (value as? JsonPrimitive)?.contentOrNull
+                if (key == "type" && tag != null && tag.startsWith(from)) {
+                    val rest = tag.removePrefix(from)
+                    JsonPrimitive(
+                        to + if (from.contains("mochyy")) {
+                            rest.replace("MochyModule", "OchoModule")
+                        } else {
+                            rest.replace("OchoModule", "MochyModule")
+                        },
+                    )
+                } else {
+                    walk(value)
+                }
+            })
+            is JsonArray -> JsonArray(element.map(::walk))
+            else -> element
+        }
+        return walk(parsed).toString()
+    }
+
     fun objectOf(text: String): JsonObject = parse(text) as? JsonObject ?: Empty
 
     // ---- the module itself ----

@@ -173,6 +173,42 @@ class BridgeTest {
     }
 
     @Test
+    fun legacyTypeTagsAreRetaggedToOchoNames() {
+        // a pre-rename pack tags sealed items with its old class names; ocho's decoder
+        // knows only its own, so an unretagged page of songs read as empty
+        var seenArgs: String? = null
+        val legacy = object : com.mochyy.mochymusic.module.bridge.shared.ModuleBridge {
+            override fun open(entry: String) = "{}"
+            override fun attach(host: com.mochyy.mochymusic.module.bridge.shared.HostBridge) = Unit
+            override fun ask(method: String, args: String): String {
+                seenArgs = args
+                return """{"sections":[{"items":[{"type":"com.mochyy.mochymusic.module.catalog.SongItem","title":"com.mochyy.mochymusic. stays in titles"}]}]}"""
+            }
+            override fun start(
+                id: Long,
+                method: String,
+                args: String,
+                data: ByteArray?,
+                reply: com.mochyy.mochymusic.module.bridge.shared.BridgeReply,
+            ) = reply.done("""{"type":"com.mochyy.mochymusic.module.catalog.AlbumItem"}""")
+            override fun cancel(id: Long) = Unit
+            override fun close() = Unit
+        }
+        val bridge = LegacyBridgeAdapter(legacy)
+        val answer = bridge.ask("home", """{"type":"com.ocho.ochomusic.module.catalog.SongItem"}""")
+        assertTrue(answer.contains(""""type":"com.ocho.ochomusic.module.catalog.SongItem""""))
+        assertTrue(answer.contains("com.mochyy.mochymusic. stays in titles"))
+        assertTrue(seenArgs!!.contains(""""type":"com.mochyy.mochymusic.module.catalog.SongItem""""))
+        var done: String? = null
+        bridge.start(1, "search", "{}", null, object : com.ocho.ochomusic.module.bridge.shared.BridgeReply {
+            override fun step(json: String) = Unit
+            override fun done(json: String) { done = json }
+            override fun failed(message: String) = Unit
+        })
+        assertEquals("""{"type":"com.ocho.ochomusic.module.catalog.AlbumItem"}""", done)
+    }
+
+    @Test
     fun itSaysWhatItIsAndOnlyClaimsTheListsItHas() {
         val (module, host) = open()
         assertEquals("fake", module.info.id)
