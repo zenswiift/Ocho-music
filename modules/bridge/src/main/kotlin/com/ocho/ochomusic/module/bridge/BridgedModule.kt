@@ -808,16 +808,17 @@ private class PackThreadBridge(
     override fun surfaceLastError(): String = withPackLoader(loader) { surface?.surfaceLastError() ?: "" }
 }
 
-/** parent for pack code: host API interfaces are shared, provider implementations stay in pack dex */
-class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::class.java.classLoader) {
+/** parent for pack code: host API + app libs resolve here; provider classes stay in pack dex */
+class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(ocho) {
     override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
-        name.startsWith(SharedPackage) -> ocho.loadClass(name)
         // Keep old bridge transport interfaces binary-identical to Ocho's host interfaces.
         name.startsWith(LegacySharedPackage) ->
             ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage))
         // Legacy provider bytecode implements Mochy's module API. Resolve those interface names
         // to Ocho's corresponding host types so casts in ModuleSide and the registry succeed.
         name.startsWith(LegacyModulePackage) -> ocho.loadClass(mapLegacy(name))
+        // Everything else (kotlin, android, app, and SharedPackage) comes from the app ClassLoader
+        // via normal parent delegation. Pack entry classes are found by the child dex loader.
         else -> super.loadClass(name, resolve)
     }
 
