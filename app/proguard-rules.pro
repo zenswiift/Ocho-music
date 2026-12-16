@@ -155,6 +155,7 @@
 # (ModuleSide, and the shared interfaces a pre-rename pack asks for under com.mochyy),
 # so r8 renaming them breaks every provider in release builds
 -keep class com.ocho.ochomusic.module.** { *; }
+-keep class com.mochyy.mochymusic.module.bridge.shared.** { *; }
 -keep class com.ocho.ochomusic.module.bridge.shared.** { *; }
 -keep class com.ocho.ochomusic.module.catalog.** { *; }
 -keep class com.ocho.ochomusic.module.CatalogSessionConfig { *; }

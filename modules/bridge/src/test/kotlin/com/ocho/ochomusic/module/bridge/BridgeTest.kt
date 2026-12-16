@@ -93,10 +93,14 @@ class BridgeTest {
     @Test
     fun onlyLegacySharedNamesResolveToOcho() {
         val parent = BridgeOnlyParent(javaClass.classLoader)
-        // the shared interfaces a pre-rename pack asks for under the old name are ocho's own
+        // the shared interfaces a pre-rename pack asks for under the old name are ocho's
+        // own copies under that exact name: android refuses an interface that resolves
+        // to a differently named class, which is what broke the essentials pack
+        val legacy = parent.loadClass("com.mochyy.mochymusic.module.bridge.shared.ModuleBridge")
+        assertEquals("com.mochyy.mochymusic.module.bridge.shared.ModuleBridge", legacy.name)
         assertEquals(
-            com.ocho.ochomusic.module.bridge.shared.ModuleBridge::class.java,
-            parent.loadClass("com.mochyy.mochymusic.module.bridge.shared.ModuleBridge"),
+            com.mochyy.mochymusic.module.bridge.shared.ModuleBridge::class.java,
+            legacy,
         )
         // its module api is not: the pack defines its own copy from its dex, so the parent
         // must refuse it instead of handing over ocho's differently named classes
@@ -123,6 +127,49 @@ class BridgeTest {
         } catch (expected: IllegalStateException) {
             assertTrue(expected.message!!.contains("pack bridge load failed"))
         }
+    }
+
+    @Test
+    fun aLegacyPackBridgeIsAdaptedToOchoInterfaces() {
+        var legacyHost: com.mochyy.mochymusic.module.bridge.shared.HostBridge? = null
+        val legacy = object : com.mochyy.mochymusic.module.bridge.shared.ModuleBridge {
+            override fun open(entry: String) = "opened:$entry"
+            override fun attach(host: com.mochyy.mochymusic.module.bridge.shared.HostBridge) {
+                legacyHost = host
+            }
+            override fun ask(method: String, args: String) = "asked:$method"
+            override fun start(
+                id: Long,
+                method: String,
+                args: String,
+                data: ByteArray?,
+                reply: com.mochyy.mochymusic.module.bridge.shared.BridgeReply,
+            ) = reply.done("done:$method")
+            override fun cancel(id: Long) = Unit
+            override fun close() = Unit
+        }
+        val bridge = LegacyBridgeAdapter(legacy)
+        assertEquals("opened:entry", bridge.open("entry"))
+        bridge.attach(object : com.ocho.ochomusic.module.bridge.shared.HostBridge {
+            override fun get(key: String) = "value:$key"
+            override fun set(key: String, value: String?) = Unit
+            override fun http(head: String, body: ByteArray?) =
+                com.ocho.ochomusic.module.bridge.shared.BridgeResponse(200, "{}", byteArrayOf(7))
+            override fun log(message: String) = Unit
+            override fun folder() = "/tmp"
+        })
+        // the pack side sees ocho's answers through its own legacy interfaces
+        assertEquals("value:k", legacyHost!!.get("k"))
+        val answer = legacyHost!!.http("{}", null)
+        assertEquals(200, answer.code)
+        assertArrayEquals(byteArrayOf(7), answer.body)
+        var done: String? = null
+        bridge.start(1, "home", "{}", null, object : com.ocho.ochomusic.module.bridge.shared.BridgeReply {
+            override fun step(json: String) = Unit
+            override fun done(json: String) { done = json }
+            override fun failed(message: String) = Unit
+        })
+        assertEquals("done:home", done)
     }
 
     @Test

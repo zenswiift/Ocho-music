@@ -732,7 +732,16 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
                         }.getOrNull()
                         val instance = withLoader?.newInstance(loader)
                             ?: side.getDeclaredConstructor().newInstance()
-                        instance as ModuleBridge
+                        when (instance) {
+                            // a pre-rename pack implements the shared interfaces under
+                            // their old names; adapt it to ocho's set
+                            is com.mochyy.mochymusic.module.bridge.shared.ModuleBridge ->
+                                LegacyBridgeAdapter(instance)
+                            is ModuleBridge -> instance
+                            else -> throw IllegalStateException(
+                                "$name implements neither bridge interface",
+                            )
+                        }
                     }
                 }.onFailure { if (failure == null) failure = it }.getOrNull()
                 if (bridge != null) return PackThreadBridge(bridge, loader)
@@ -819,6 +828,75 @@ internal inline fun <T> withPackLoader(loader: ClassLoader, block: () -> T): T {
 }
 
 /**
+ * a pre-rename pack's bridge, adapted to ocho's shared interfaces. the pack implements
+ * com.mochyy...shared.ModuleBridge and calls back through the matching legacy HostBridge
+ * and BridgeReply, so each crossing converts between the two identical sets
+ */
+internal class LegacyBridgeAdapter(
+    private val delegate: com.mochyy.mochymusic.module.bridge.shared.ModuleBridge,
+) : ModuleBridge, SurfaceBridge {
+
+    private val surface: com.mochyy.mochymusic.module.bridge.shared.SurfaceBridge?
+        get() = delegate as? com.mochyy.mochymusic.module.bridge.shared.SurfaceBridge
+
+    override fun open(entry: String): String = delegate.open(entry)
+
+    override fun attach(host: HostBridge) {
+        delegate.attach(object : com.mochyy.mochymusic.module.bridge.shared.HostBridge {
+            override fun get(key: String): String? = host.get(key)
+            override fun set(key: String, value: String?) = host.set(key, value)
+            override fun http(
+                head: String,
+                body: ByteArray?,
+            ): com.mochyy.mochymusic.module.bridge.shared.BridgeResponse {
+                val answer = host.http(head, body)
+                return com.mochyy.mochymusic.module.bridge.shared.BridgeResponse(
+                    answer.code,
+                    answer.headers,
+                    answer.body,
+                )
+            }
+            override fun log(message: String) = host.log(message)
+            override fun folder(): String = host.folder()
+            override fun platformContext(): Any? = host.platformContext()
+        })
+    }
+
+    override fun ask(method: String, args: String): String = delegate.ask(method, args)
+
+    override fun start(id: Long, method: String, args: String, data: ByteArray?, reply: BridgeReply) {
+        delegate.start(
+            id,
+            method,
+            args,
+            data,
+            object : com.mochyy.mochymusic.module.bridge.shared.BridgeReply {
+                override fun step(json: String) = reply.step(json)
+                override fun done(json: String) = reply.done(json)
+                override fun failed(message: String) = reply.failed(message)
+            },
+        )
+    }
+
+    override fun cancel(id: Long) = delegate.cancel(id)
+
+    override fun close() = delegate.close()
+
+    override fun hasSurface(): Boolean = surface?.hasSurface() ?: false
+    override fun surfaceStart(assetPath: String, dataDir: String, extraPaths: Array<String>?): Int =
+        surface?.surfaceStart(assetPath, dataDir, extraPaths) ?: -1
+    override fun surfaceSize(): IntArray = surface?.surfaceSize() ?: intArrayOf(0, 0)
+    override fun surfaceTick(): Boolean = surface?.surfaceTick() ?: false
+    override fun surfaceCopyFrame(pixels: IntArray, lastSeq: Long): Long =
+        surface?.surfaceCopyFrame(pixels, lastSeq) ?: -1L
+    override fun surfaceSetPaused(paused: Boolean) = surface?.surfaceSetPaused(paused) ?: Unit
+    override fun surfaceKey(keyCode: Int, pressed: Boolean) =
+        surface?.surfaceKey(keyCode, pressed) ?: Unit
+    override fun surfaceTurn(delta: Int) = surface?.surfaceTurn(delta) ?: Unit
+    override fun surfaceLastError(): String = surface?.surfaceLastError() ?: ""
+}
+
+/**
  * a pack bridge that always enters pack code with the pack's own class loader in place:
  * service lookups inside the pack (http engine, script engine, coroutines) resolve against
  * the pack dex instead of ocho's, on every call and not just the first
@@ -853,11 +931,12 @@ private class PackThreadBridge(
 class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::class.java.classLoader) {
     override fun loadClass(name: String, resolve: Boolean): Class<*> = when {
         name.startsWith(SharedPackage) -> ocho.loadClass(name)
-        // a pack built before the rename asks for the shared interfaces under the old package name;
-        // hand it ocho's own classes so both sides speak through the very same interfaces.
-        // everything else in the pack, its module api included, comes from the pack dex itself
-        name.startsWith(LegacySharedPackage) ->
-            ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage))
+        // a pack built before the rename asks for the shared interfaces under the old
+        // package name. ocho carries those exact names itself (LegacyShared.kt) and
+        // hands over its own copies under the name asked for: android refuses an
+        // interface that resolves to a differently named class, so mapping the old
+        // name onto ocho's renamed interfaces makes the pack's ModuleSide unloadable
+        name.startsWith(LegacySharedPackage) -> ocho.loadClass(name)
         // everything else stays the pack's own copy: its module api (under the old
         // com.mochyy name in a pre-rename pack), its wire serializers and its kotlin
         // libraries are one self-consistent set inside the pack dex, and only json
