@@ -91,21 +91,38 @@ class BridgeTest {
     }
 
     @Test
-    fun legacyMochyModuleApiNamesResolveToOchoApi() {
+    fun onlyLegacySharedNamesResolveToOcho() {
         val parent = BridgeOnlyParent(javaClass.classLoader)
-        assertEquals(OchoModule::class.java, parent.loadClass("com.mochyy.mochymusic.module.MochyModule"))
-        assertEquals(
-            Class.forName("com.ocho.ochomusic.module.OchoModuleKt"),
-            parent.loadClass("com.mochyy.mochymusic.module.MochyModuleKt"),
-        )
-        assertEquals(
-            com.ocho.ochomusic.module.catalog.CatalogLocale::class.java,
-            parent.loadClass("com.mochyy.mochymusic.module.catalog.CatalogLocale"),
-        )
+        // the shared interfaces a pre-rename pack asks for under the old name are ocho's own
         assertEquals(
             com.ocho.ochomusic.module.bridge.shared.ModuleBridge::class.java,
             parent.loadClass("com.mochyy.mochymusic.module.bridge.shared.ModuleBridge"),
         )
+        // its module api is not: the pack defines its own copy from its dex, so the parent
+        // must refuse it instead of handing over ocho's differently named classes
+        try {
+            parent.loadClass("com.mochyy.mochymusic.module.MochyModule")
+            fail("legacy api names must come from the pack, not ocho")
+        } catch (expected: ClassNotFoundException) {
+        }
+        try {
+            parent.loadClass("kotlin.Unit")
+            fail("kotlin must come from the pack, not ocho")
+        } catch (expected: ClassNotFoundException) {
+        }
+    }
+
+    @Test
+    fun aHostLoadedModuleSideIsRefused() {
+        // a loader that delegates everything to ocho's own loader would hand back ocho's
+        // ModuleSide, which then cannot find any pack provider entry class
+        val delegating = URLClassLoader(emptyArray(), javaClass.classLoader)
+        try {
+            BridgedModule.loadModuleSide(delegating)
+            fail("a host-loaded ModuleSide must be refused")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message!!.contains("pack bridge load failed"))
+        }
     }
 
     @Test

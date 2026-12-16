@@ -150,7 +150,11 @@
 }
 
 ## Modules from a zip and compiled .ochopck packs
-# a pack's code reaches ocho through the bridge and serializable catalog/pack wire types
+# a pack's code reaches ocho through the bridge and serializable catalog/pack wire types.
+# the whole module api and bridge keep their names: pack loading resolves them by string
+# (ModuleSide, and the shared interfaces a pre-rename pack asks for under com.mochyy),
+# so r8 renaming them breaks every provider in release builds
+-keep class com.ocho.ochomusic.module.** { *; }
 -keep class com.ocho.ochomusic.module.bridge.shared.** { *; }
 -keep class com.ocho.ochomusic.module.catalog.** { *; }
 -keep class com.ocho.ochomusic.module.CatalogSessionConfig { *; }

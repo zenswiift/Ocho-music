@@ -18,8 +18,13 @@ internal object PreinstalledPacks {
     /** the bundled pack when it should go in now: missing, or an older preinstalled copy; never over a copy someone added themselves */
     fun due(context: Context, prefs: SharedPreferences): PreparedPack? {
         val stamp = installStamp(context)
-        if (stamp == 0L || prefs.getLong(CheckedKey, 0L) == stamp) return null
+        if (stamp == 0L) return null
         val saved = OchoPackManager.savedPacks(prefs)
+        // the stamp only skips the check while the pack is actually in. if it is missing
+        // (an earlier install failed, or its record was lost) it goes in now, instead of
+        // staying missing until the next app update with every module count at zero
+        val installed = saved.any { it.packId == "ocho.essentials" || it.packId == "mochy.essentials" }
+        if (installed && prefs.getLong(CheckedKey, 0L) == stamp) return null
         val prepared = when (val outcome = OchoPackManager.checkPreinstalled(context, AssetPath, saved.map { it.packId }.toSet())) {
             is PackCheckOutcome.Ready -> outcome.prepared
             is PackCheckOutcome.Invalid -> {

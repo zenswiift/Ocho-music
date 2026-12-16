@@ -715,7 +715,24 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
                     // class loader; left as ocho's, those lookups find ocho's copies (or
                     // nothing) and the pack bridge dies before it can open a provider
                     withPackLoader(loader) {
-                        loader.loadClass(name).getDeclaredConstructor().newInstance() as ModuleBridge
+                        val side = loader.loadClass(name)
+                        // the bridge must be the pack's own copy, defined by the pack loader.
+                        // a host-loaded ModuleSide looks provider entry classes up in ocho's
+                        // loader, where pack classes like EssentialsMetadataModule do not
+                        // exist, and every provider dies with ClassNotFoundException
+                        check(side.classLoader === loader) {
+                            "$name was loaded by ${side.classLoader}, not the pack loader"
+                        }
+                        // hand it the pack loader explicitly, so opening a provider never
+                        // depends on which loader happened to define ModuleSide
+                        // pre-rename packs only have the no-arg constructor; their
+                        // ModuleSide then uses its own defining loader, checked above
+                        val withLoader = runCatching {
+                            side.getDeclaredConstructor(ClassLoader::class.java)
+                        }.getOrNull()
+                        val instance = withLoader?.newInstance(loader)
+                            ?: side.getDeclaredConstructor().newInstance()
+                        instance as ModuleBridge
                     }
                 }.onFailure { if (failure == null) failure = it }.getOrNull()
                 if (bridge != null) return PackThreadBridge(bridge, loader)
@@ -841,46 +858,17 @@ class BridgeOnlyParent(private val ocho: ClassLoader) : ClassLoader(String::clas
         // everything else in the pack, its module api included, comes from the pack dex itself
         name.startsWith(LegacySharedPackage) ->
             ocho.loadClass(SharedPackage + name.removePrefix(LegacySharedPackage))
-        // a pack built before the rename also asks for the module api under the old package
-        // name. hand it ocho's own api classes (the pack's own bridge code under
-        // bridge.* stays the pack's, so its wire and serializers stay self-consistent),
-        // otherwise pack providers implement a second copy of the api and no cast or
-        // interface call between ocho and the pack can ever line up
-        name.startsWith(LegacyModulePackage) && !name.startsWith(LegacyBridgePackage) ->
-            loadFromOchoOrPack(mapLegacyModule(name), name)
-        // kotlin and its libraries must be one copy on both sides too: api method
-        // signatures mention them, and two copies make the same method look different
-        LibraryPrefixes.any { name.startsWith(it) } -> loadFromOchoOrPack(name, name)
+        // everything else stays the pack's own copy: its module api (under the old
+        // com.mochyy name in a pre-rename pack), its wire serializers and its kotlin
+        // libraries are one self-consistent set inside the pack dex, and only json
+        // crosses the shared interfaces. mapping the api or kotlin to ocho's copies
+        // mixes two sets whose class names and versions do not line up, and provider
+        // entry classes then fail to load at all
         else -> super.loadClass(name, resolve)
-    }
-
-    // ocho's copy when it has one; when it does not, throw so the pack loader
-    // defines the pack's own copy from its dex instead
-    private fun loadFromOchoOrPack(ochoName: String, packName: String): Class<*> =
-        try {
-            ocho.loadClass(ochoName)
-        } catch (missing: ClassNotFoundException) {
-            throw ClassNotFoundException(packName, missing)
-        }
-
-    private fun mapLegacyModule(name: String): String {
-        val rest = name.removePrefix(LegacyModulePackage)
-        val renamed = when {
-            rest == "MochyModule" || rest.startsWith("MochyModule$") ->
-                "OchoModule" + rest.removePrefix("MochyModule")
-            rest == "MochyModuleKt" || rest.startsWith("MochyModuleKt$") ->
-                "OchoModuleKt" + rest.removePrefix("MochyModuleKt")
-            else -> rest
-        }
-        return ModulePackage + renamed
     }
 
     private companion object {
         val SharedPackage = ModuleBridge::class.java.name.substringBeforeLast('.') + "."
-        const val ModulePackage = "com.ocho.ochomusic.module."
-        const val LegacyModulePackage = "com.mochyy.mochymusic.module."
-        const val LegacyBridgePackage = "com.mochyy.mochymusic.module.bridge."
         const val LegacySharedPackage = "com.mochyy.mochymusic.module.bridge.shared."
-        val LibraryPrefixes = listOf("kotlin.", "kotlinx.", "androidx.", "org.jetbrains.")
     }
 }

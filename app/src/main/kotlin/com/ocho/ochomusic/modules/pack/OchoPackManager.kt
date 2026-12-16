@@ -481,7 +481,7 @@ internal object OchoPackManager {
         parent: ClassLoader,
     ) : DexClassLoader(dexPath, optimizedDirectory, librarySearchPath, parent) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
-            if (name.startsWith("com.mochyy.pack.") || name.startsWith("com.ocho.pack.")) {
+            if (isPackClass(name)) {
                 findLoadedClass(name)?.let { return it }
                 return try {
                     findClass(name).also { if (resolve) resolveClass(it) }
@@ -491,6 +491,17 @@ internal object OchoPackManager {
             }
             return super.loadClass(name, resolve)
         }
+
+        // the pack's own code: its providers, and its bridge (ModuleSide and Wire) under
+        // either the pre-rename or the ocho package name. the bridge shared interfaces are
+        // the one exception, those must be ocho's own so both sides speak through them
+        private fun isPackClass(name: String): Boolean =
+            name.startsWith("com.mochyy.pack.") ||
+                name.startsWith("com.ocho.pack.") ||
+                (name.startsWith("com.mochyy.mochymusic.module.bridge.") &&
+                    !name.startsWith("com.mochyy.mochymusic.module.bridge.shared.")) ||
+                (name.startsWith("com.ocho.ochomusic.module.bridge.") &&
+                    !name.startsWith("com.ocho.ochomusic.module.bridge.shared."))
     }
 
 
