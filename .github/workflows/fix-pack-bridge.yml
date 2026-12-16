@@ -12,19 +12,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fix BridgeOnlyParent to use app ClassLoader
+      - name: Apply pack ClassLoader child-first fix
         run: |
           set -euo pipefail
-          python3 scripts/fix_bridge_parent.py
+          python3 scripts/fix_pack_classloader.py
 
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add modules/bridge/src/main/kotlin/com/ocho/ochomusic/module/bridge/BridgedModule.kt
+          git add app/src/main/kotlin/com/ocho/ochomusic/modules/pack/OchoPackManager.kt
           if git diff --cached --quiet; then
             echo "No changes"
             exit 0
           fi
-          git commit -m "fix: BridgeOnlyParent uses app ClassLoader so pack deps resolve"
+          git commit -m "fix: child-first ClassLoader for pack provider entry classes"
           git push
