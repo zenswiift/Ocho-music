@@ -94,6 +94,9 @@ new = '''    // packs signed with ocho's own key share ocho's process, like they
         return PackDexClassLoader(apk.path, optimized.path, nativeDir?.path, parent)
     }
 
+    private fun isPackImpl(name: String): Boolean =
+        name.startsWith("com.mochyy.pack.") || name.startsWith("com.ocho.pack.")
+
     /**
      * Child-first for pack implementation packages so provider entry classes are taken from the
      * pack dex instead of being lost in parent-first delegation through the host ClassLoader.
@@ -105,7 +108,7 @@ new = '''    // packs signed with ocho's own key share ocho's process, like they
         parent: ClassLoader,
     ) : DexClassLoader(dexPath, optimizedDirectory, librarySearchPath, parent) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
-            if (isPackImpl(name)) {
+            if (name.startsWith("com.mochyy.pack.") || name.startsWith("com.ocho.pack.")) {
                 findLoadedClass(name)?.let { return it }
                 return try {
                     findClass(name).also { if (resolve) resolveClass(it) }
@@ -122,7 +125,7 @@ new = '''    // packs signed with ocho's own key share ocho's process, like they
         parent: ClassLoader,
     ) : InMemoryDexClassLoader(dexBuffers, parent) {
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
-            if (isPackImpl(name)) {
+            if (name.startsWith("com.mochyy.pack.") || name.startsWith("com.ocho.pack.")) {
                 findLoadedClass(name)?.let { return it }
                 return try {
                     findClass(name).also { if (resolve) resolveClass(it) }
@@ -132,18 +135,12 @@ new = '''    // packs signed with ocho's own key share ocho's process, like they
             }
             return super.loadClass(name, resolve)
         }
-    }
-
-    private companion object {
-        fun isPackImpl(name: String): Boolean =
-            name.startsWith("com.mochyy.pack.") || name.startsWith("com.ocho.pack.")
     }'''
 
 if old not in text:
     raise SystemExit('inProcessBridgeSuppliers block not found')
 text = text.replace(old, new)
 
-# Fix dex sort so classes.dex is primary (index 0)
 old_sort = '''            .sortedBy { it.name.removePrefix("classes").removeSuffix(".dex").toIntOrNull() ?: 1 }'''
 new_sort = '''            .sortedBy { it.name.removePrefix("classes").removeSuffix(".dex").ifEmpty { "0" }.toIntOrNull() ?: 0 }'''
 if old_sort in text:
@@ -151,5 +148,4 @@ if old_sort in text:
 
 path.write_text(text)
 assert 'PackDexClassLoader' in text
-assert 'isPackImpl' in text
 print('Pack classloader child-first fix applied')
