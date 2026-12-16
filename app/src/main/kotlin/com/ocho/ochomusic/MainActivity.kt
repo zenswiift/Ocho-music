@@ -1652,6 +1652,22 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (importSharedAudio(intent)) return
+        // a listening party invite, tapped as a link or shared as a message with the link inside:
+        // start the host's song at the spot they had reached, plus the time the link travelled
+        val partyInvite = com.ocho.ochomusic.party.PartyLink.decode(intent.data?.toString())
+            ?: com.ocho.ochomusic.party.PartyLink.decode(intent.extras?.getString(Intent.EXTRA_TEXT))
+        if (partyInvite != null) {
+            intent.data = null
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            com.ocho.ochomusic.ui.component.TopToaster.show(
+                getString(R.string.party_joining),
+                iconRes = R.drawable.group,
+            )
+            lifecycle.coroutineScope.launch {
+                com.ocho.ochomusic.party.joinParty(playerConnection, partyInvite)
+            }
+            return
+        }
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         intent.data = null
         intent.removeExtra(Intent.EXTRA_TEXT)

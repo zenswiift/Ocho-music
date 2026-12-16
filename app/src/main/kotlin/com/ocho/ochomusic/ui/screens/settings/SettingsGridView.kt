@@ -295,6 +295,16 @@ internal fun SettingsGridContent(
                 artwork = { DeviceIntegrationCardArtwork() },
             )
 
+            SettingsGridCard(
+                title = stringResource(R.string.party_title),
+                iconRes = R.drawable.group,
+                selected = selected == PartySettingsRoute,
+                transformKey = if (enableExpandTransform) settingsCardTransformKey(PartySettingsRoute) else null,
+                onClick = { openFromGridCard(PartySettingsRoute) },
+                modifier = Modifier.fillMaxWidth(),
+                artwork = {},
+            )
+
             if (ModuleFeed.FeedUrl.isNotBlank()) {
                 SettingsGridCard(
                     title = stringResource(R.string.settings_module_store),

@@ -42,6 +42,7 @@
 - **JioSaavn source built in** — an extra catalog alongside YouTube Music
 - **Material 3 design** — dynamic color, blur, animated canvas backgrounds and cover art
 - **Modules** — extend the app with community modules for covers, canvas, metadata and more
+- **Listening Party** — share one link and a friend's Ocho starts the same song at the same spot, no account or setup; find it in Settings
 - **In-app updates** — Ocho tells you inside the app when a new version is out
 - **No ads, no tracking** — free and open source under GPL-3.0
 

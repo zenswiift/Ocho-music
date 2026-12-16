@@ -556,6 +556,10 @@ fun NavGraphBuilder.navigationBuilder(
         com.ocho.ochomusic.ui.screens.settings.integrations.ScrobbleServiceScreen(navController = navController, site = site)
     }
 
+    settingsGridComposable(com.ocho.ochomusic.ui.screens.settings.PartySettingsRoute) {
+        com.ocho.ochomusic.ui.screens.settings.PartySettingsScreen(navController = navController)
+    }
+
     composable(com.ocho.ochomusic.ui.screens.settings.ProxySettingsRoute) {
         com.ocho.ochomusic.ui.screens.settings.ProxySettingsScreen(navController = navController)
     }

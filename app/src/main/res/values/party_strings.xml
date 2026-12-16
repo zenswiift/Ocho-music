@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- settings, listening party: share one link and a friend hears the same song at the same spot -->
+<resources>
+    <string name="party_title">Listening Party</string>
+    <string name="party_about">Play a song, share one link, and your friend\'s Ocho starts the same song at the same spot. No account, no setup. If you pause or skip later, share a fresh link to sync again.</string>
+    <string name="party_start">Start party</string>
+    <string name="party_start_desc">Share a link to the song playing right now</string>
+    <string name="party_join">Join a party</string>
+    <string name="party_join_desc">Paste a party link a friend sent you</string>
+    <string name="party_link_hint">Paste party link</string>
+    <string name="party_join_button">Join</string>
+    <string name="party_nothing_playing">Play a song first, then start the party</string>
+    <string name="party_bad_link">That doesn\'t look like a party link</string>
+    <string name="party_joining">Joining the party…</string>
+    <string name="party_share_text">Listen with me on Ocho: %1$s\n%2$s</string>
+    <string name="party_share_chooser">Share party link</string>
+</resources>

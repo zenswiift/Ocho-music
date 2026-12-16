@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- settings, listening party (Hindi) -->
+<resources>
+    <string name="party_title">Listening Party</string>
+    <string name="party_about">गाना चलाओ, एक link share करो, और दोस्त के Ocho में वही गाना उसी जगह से शुरू हो जाएगा। कोई account नहीं, कोई setup नहीं। बाद में pause या skip करो तो sync करने के लिए नया link भेज दो।</string>
+    <string name="party_start">Party शुरू करो</string>
+    <string name="party_start_desc">अभी बज रहे गाने का link share करो</string>
+    <string name="party_join">Party join करो</string>
+    <string name="party_join_desc">दोस्त का भेजा party link paste करो</string>
+    <string name="party_link_hint">Party link paste करो</string>
+    <string name="party_join_button">Join करो</string>
+    <string name="party_nothing_playing">पहले एक गाना चलाओ, फिर party शुरू करो</string>
+    <string name="party_bad_link">ये party link नहीं लग रहा</string>
+    <string name="party_joining">Party join हो रही है…</string>
+    <string name="party_share_text">मेरे साथ Ocho पर सुनो: %1$s\n%2$s</string>
+    <string name="party_share_chooser">Party link share करो</string>
+</resources>

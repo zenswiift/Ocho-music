@@ -443,6 +443,13 @@ fun OchoSettingsScreen(navController: NavController, pane: SettingsPane? = null)
                                     )
 
                                     CategoryBubble(
+                                        title = stringResource(R.string.party_title),
+                                        iconRes = R.drawable.group,
+                                        selected = selected == PartySettingsRoute,
+                                        onClick = { open(PartySettingsRoute) }
+                                    )
+
+                                    CategoryBubble(
                                         title = stringResource(R.string.settings_modules_category),
                                         iconRes = R.drawable.library_add,
                                         selected = selected == "modules",

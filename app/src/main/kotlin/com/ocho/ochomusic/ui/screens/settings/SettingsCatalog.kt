@@ -43,6 +43,7 @@ internal val SettingsCategoriesCatalog: List<SettingsCategoryDef> = listOf(
     SettingsCategoryDef("security", SecuritySettingsRoute, R.string.security_settings, R.drawable.security),
     SettingsCategoryDef("integrations", IntegrationsRoute, R.string.integrations, R.drawable.integration),
     SettingsCategoryDef("devices", DeviceIntegrationRoute, R.string.devices_title, R.drawable.cast_connected),
+    SettingsCategoryDef("party", PartySettingsRoute, R.string.party_title, R.drawable.group),
     SettingsCategoryDef("modules", "modules", R.string.settings_modules_category, R.drawable.library_add),
     SettingsCategoryDef("module_store", ModuleBrowserRoute, R.string.settings_module_store, R.drawable.puzzle),
 )
@@ -59,6 +60,7 @@ internal fun findSettingsCategory(raw: String): SettingsCategoryDef? {
         "security", "privacy", "security_settings" -> "security"
         "integrations" -> "integrations"
         "devices", "device_integration" -> "devices"
+        "party", "listening_party", "jam", "sync" -> "party"
         "modules" -> "modules"
         "store", "module_store", "module_browser" -> "module_store"
         else -> clean
@@ -264,6 +266,7 @@ internal val SettingsIndex = listOf(
     SettingsEntry("Local network & Tailscale", "Security & privacy", SecuritySettingsRoute, "local network lan tailscale nas home server navidrome self hosted module", R.string.module_local_network),
 
     // Experimental & devices
+    SettingsEntry("Listening Party", "Listening Party", PartySettingsRoute, "party jam sync listen together friend share link same song spot group", R.string.party_title),
     SettingsEntry("Device integration", "Import & sync", DeviceIntegrationRoute, "tv television android tv google tv phone tablet car head unit pair link sync stream downloads big screen remote control devices"),
     SettingsEntry("Import & sync", "Experimental", "experimental_settings", "import spotify apple music deezer tidal tunemymusic csv youtube sync export backup transfer"),
     SettingsEntry("Big disc cover styles", "Experimental", "experimental_settings", "disc vinyl cover"),
