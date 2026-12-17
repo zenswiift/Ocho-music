@@ -195,6 +195,7 @@ internal object CodeModules {
     private val TrustedReleaseCerts = setOf(
         "7423dc7fcfc47f4e42d110b3ad712f55441e6c16f7a18bf9d139ba5cd9a34356",
         "76660fe9afde54a5850c1ea32753d3d49e9f5667dc7af09feaa1fd823de7da6a",
+        "e80aacec39cc54bea5441004869f7aeb94ee7a7562dcfab8a3bcad8f20f4d4b1",
     )
     private const val ApkName = "module.apk"
     private const val MaxZipEntries = 200
