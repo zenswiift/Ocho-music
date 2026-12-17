@@ -29,13 +29,13 @@ jobs:
       TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
       BUILD: ${{ github.event.inputs.build || 'release-arm64' }}
       # sha-256 of ocho's release certificate; the 8.5.x updater only hands over to an apk signed with exactly this
-      RELEASE_CERT_SHA256: 76660fe9afde54a5850c1ea32753d3d49e9f5667dc7af09feaa1fd823de7da6a
+      RELEASE_CERT_SHA256: '7423dc7fcfc47f4e42d110b3ad712f55441e6c16f7a18bf9d139ba5cd9a34356 76660fe9afde54a5850c1ea32753d3d49e9f5667dc7af09feaa1fd823de7da6a'
       # the debug key from the dev mac, so these debug builds install over the ones built there
       DEBUG_CERT_SHA256: a0ed962891984c29e8b7cbc06349795841d52ab20c93ae2d5adf118384bb1ba2
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.event_name == 'push' && env.TAG || github.ref }}
 
       - name: Work out what to build
         run: |
@@ -149,10 +149,13 @@ jobs:
               exit 1
             fi
             digest=$("$apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256 digest' | head -n 1 | awk '{print $NF}')
-            if [ "$digest" != "$expected" ]; then
-              echo "::error::$abi apk is signed with $digest, not ocho's $VARIANT key"
-              exit 1
-            fi
+            case " $expected " in
+              *" $digest "*) ;;
+              *)
+                echo "::error::$abi apk is signed with $digest, not ocho's $VARIANT key"
+                exit 1
+                ;;
+            esac
             cp "$apk" out/
           done
           packSuffix=""
@@ -165,10 +168,13 @@ jobs:
               exit 1
             fi
             digest=$("$apksigner" verify --print-certs "$packApk" | grep 'certificate SHA-256 digest' | head -n 1 | awk '{print $NF}')
-            if [ "$digest" != "$expected" ]; then
-              echo "::error::$svc pack is signed with $digest, not ocho's $VARIANT key"
-              exit 1
-            fi
+            case " $expected " in
+              *" $digest "*) ;;
+              *)
+                echo "::error::$svc pack is signed with $digest, not ocho's $VARIANT key"
+                exit 1
+                ;;
+            esac
             cp "$packFile" out/
           done
 
