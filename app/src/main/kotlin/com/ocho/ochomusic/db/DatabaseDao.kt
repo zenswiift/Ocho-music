@@ -1412,6 +1412,11 @@ interface DatabaseDao {
     @Query("SELECT * FROM event ORDER BY rowId DESC")
     fun events(): Flow<List<EventWithSong>>
 
+    /** Plays since [since], for callers that discard anything older anyway. */
+    @Transaction
+    @Query("SELECT * FROM event WHERE timestamp >= :since ORDER BY rowId DESC")
+    fun eventsSince(since: LocalDateTime): Flow<List<EventWithSong>>
+
     /** The newest [limit] plays, for callers that only need the head of [events]. */
     @Transaction
     @Query("SELECT * FROM event ORDER BY rowId DESC LIMIT :limit")

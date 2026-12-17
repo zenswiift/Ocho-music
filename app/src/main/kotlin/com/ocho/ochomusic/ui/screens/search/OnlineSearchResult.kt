@@ -308,6 +308,14 @@ fun OnlineSearchResult(
                                 SearchLoadingDots()
                             }
                         }
+                    } else if (viewModel.serviceFailed) {
+                        item(key = "service_error") {
+                            SearchStatusMessage(
+                                message = stringResource(R.string.error_unknown),
+                                actionLabel = stringResource(R.string.retry),
+                                onAction = viewModel::retry,
+                            )
+                        }
                     } else if (result == null || (result.tracks.isEmpty() && result.artists.isEmpty() && result.albums.isEmpty() && result.playlists.isEmpty())) {
                         item(key = "service_empty") {
                             Box(

@@ -71,6 +71,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import java.util.concurrent.ConcurrentHashMap
@@ -130,6 +132,10 @@ class HomeViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val homePage = MutableStateFlow<HomePage?>(null)
+
+    // the catalog home ask failed, so what is on screen may be yesterday's cache;
+    // home says so with a retry instead of passing the old feed off as fresh
+    val homeLoadFailed = MutableStateFlow(false)
     val userRecommendedSongs = MutableStateFlow<List<SongItem>>(emptyList())
     val promotedHomeSectionIndex = MutableStateFlow<Int?>(null)
     val explorePage = MutableStateFlow<ExplorePage?>(null)
@@ -899,14 +905,19 @@ class HomeViewModel @Inject constructor(
         val hideAi = hidesAi()
         val hidden = NotRecommended.songs
 
-        // each source on its own, one failing request must not cancel the others which took whole sections down, and an unexpected throw shouldn't reach the crash handler
+        // each source on its own, one failing request must not cancel the others which took whole sections down, and an unexpected throw shouldn't reach the crash handler.
+        // home and explore go first and ungated; the rest queue three at a time, because
+        // nine branches at once starved the cover images sharing the same dispatcher
+        val gate = Semaphore(3)
+        fun CoroutineScope.launchGated(block: suspend () -> Unit) = launchSafely { gate.withPermit { block() } }
         supervisorScope {
-            launchSafely { loadStarterSongs() }
-            launchSafely { getDailyDiscover() }
-            launchSafely { getCommunityPlaylists() }
-            launchSafely { loadSimilarRecommendations() }
+            launchGated { loadStarterSongs() }
+            launchGated { getDailyDiscover() }
+            launchGated { getCommunityPlaylists() }
+            launchGated { loadSimilarRecommendations() }
             launchSafely {
                 CatalogBackend.home().onSuccess { page ->
+                    homeLoadFailed.value = false
                     val filteredSections = page.sections.mapNotNull { section ->
                         if (isCommunityOrTrendingSection(section.title)) return@mapNotNull null
                         val filteredItems = section.items
@@ -920,7 +931,10 @@ class HomeViewModel @Inject constructor(
                     homePage.value = page.copy(sections = songVersionsOf(filteredSections))
                     homeFeedCache.saveHomePage(homePage.value!!)
                     refreshUserRecommendations()
-                }.onFailure { reportException(it) }
+                }.onFailure {
+                    homeLoadFailed.value = true
+                    reportException(it)
+                }
             }
             launchSafely {
                 CatalogBackend.explore().onSuccess { page ->
@@ -930,11 +944,11 @@ class HomeViewModel @Inject constructor(
                     homeFeedCache.saveExplorePage(explorePage.value!!)
                 }.onFailure { reportException(it) }
             }
-            launchSafely { loadAllTimeHits() }
-            launchSafely { loadArtistVideos() }
-            launchSafely { loadCategories() }
+            launchGated { loadAllTimeHits() }
+            launchGated { loadArtistVideos() }
+            launchGated { loadCategories() }
             if (CatalogBackend.cookie != null) {
-                launchSafely { loadAccountPlaylists() }
+                launchGated { loadAccountPlaylists() }
             }
         }
 

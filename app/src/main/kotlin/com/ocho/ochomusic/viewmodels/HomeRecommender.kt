@@ -94,7 +94,7 @@ class HomeRecommender(
 
     suspend fun profile(signals: ListeningSignals): TasteProfile {
         val now = LocalDateTime.now()
-        val events = database.events().first()
+        val events = database.eventsSince(now.minusDays(90)).first()
         val liked = database.likedSongsByCreateDateAsc().first()
 
         // a play today counts 1, two weeks ago about a third, three months ago next to nothing
@@ -308,15 +308,33 @@ class HomeRecommender(
             }
             .distinctBy { it.id }
         val (heard, unheard) = usable.partition { it.id in profile.heard }
-        val familiar = (limit / 4).coerceAtLeast(1)
-        val chosen = unheard.take(limit * 2).shuffled().take(limit - minOf(familiar, heard.size)) +
-            heard.shuffled().take(familiar)
+        val familiar = minOf((limit / 4).coerceAtLeast(1), heard.size)
+        // ranked order mostly holds, with a light jitter so a refresh isn't identical;
+        // the per-artist cap applies while choosing and the row backfills to the limit,
+        // where a full shuffle plus a cap afterwards left shelves short or dropped
+        fun jittered(songs: List<SongItem>) = songs
+            .mapIndexed { index, song -> song to index + Random.nextDouble(0.0, 4.0) }
+            .sortedBy { it.second }
+            .map { it.first }
         val perArtistCount = HashMap<String, Int>()
-        return chosen.shuffled().filter { song ->
-            val artist = song.artists.firstOrNull()?.name?.lowercase() ?: return@filter true
-            val count = perArtistCount.merge(artist, 1, Int::plus) ?: 1
-            count <= perArtist
+        val chosen = ArrayList<SongItem>(limit)
+        fun takeFrom(songs: List<SongItem>, max: Int) {
+            var taken = 0
+            for (song in songs) {
+                if (chosen.size >= limit || taken >= max) break
+                if (song in chosen) continue
+                val artist = song.artists.firstOrNull()?.name?.lowercase()
+                if (artist != null && (perArtistCount[artist] ?: 0) >= perArtist) continue
+                if (artist != null) perArtistCount.merge(artist, 1, Int::plus)
+                chosen += song
+                taken++
+            }
         }
+        takeFrom(jittered(unheard), limit - familiar)
+        takeFrom(jittered(heard), familiar)
+        // caps or a short pool left the row under the limit: backfill from either side
+        takeFrom(jittered(unheard) + jittered(heard), limit)
+        return chosen
     }
 
     companion object {

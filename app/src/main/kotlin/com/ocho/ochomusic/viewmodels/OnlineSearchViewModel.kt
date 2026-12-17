@@ -76,6 +76,10 @@ constructor(
         private set
     var serviceSearching by mutableStateOf(false)
         private set
+
+    // the service ask itself failed, which is not the same as it finding nothing
+    var serviceFailed by mutableStateOf(false)
+        private set
     var serviceBusyTrackKey by mutableStateOf<String?>(null)
         private set
 
@@ -96,8 +100,11 @@ constructor(
         if (id == selectedSource) return
         selectedSource = id
         serviceResult = null
+        serviceFailed = false
         summaryPage = null
+        summaryFailed = false
         viewStateMap.clear()
+        failedFilters.clear()
         start(id)
     }
 
@@ -113,10 +120,21 @@ constructor(
                 activeServiceId = activeMod.serviceId
                 activeServiceName = activeMod.info.name
                 serviceSearching = true
+                serviceFailed = false
                 val res = withContext(Dispatchers.IO) {
-                    runCatching { activeMod.search(query, limit = 25) }.getOrElse { IntegrationSearchResult() }
+                    runCatching { activeMod.search(query, limit = 25) }
                 }
-                serviceResult = res
+                res.onFailure { reportException(it) }
+                serviceFailed = res.isFailure
+                // a service that lists the same track twice would also collide list keys
+                serviceResult = res.getOrDefault(IntegrationSearchResult()).let { result ->
+                    result.copy(
+                        tracks = result.tracks.distinctBy { it.id ?: "${it.title}|${it.artist}" },
+                        albums = result.albums.distinctBy { it.id },
+                        artists = result.artists.distinctBy { it.id },
+                        playlists = result.playlists.distinctBy { it.id },
+                    )
+                }
                 serviceSearching = false
                 return@launch
             }
@@ -130,7 +148,10 @@ constructor(
     }
 
     fun retry() {
-        if (activeServiceId != null) return
+        if (activeServiceId != null) {
+            start(selectedSource)
+            return
+        }
         val activeFilter = filter.value
         if (activeFilter == null) {
             summaryFailed = false

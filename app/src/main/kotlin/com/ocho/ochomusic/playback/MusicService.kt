@@ -3972,7 +3972,11 @@ class MusicService :
             return
         }
 
-        if (mediaId != null) {
+        // only a copy that is itself wrong earns the full clear; a network blip or a
+        // renderer hiccup used to throw away every cached byte and force a re-resolve
+        if (mediaId != null &&
+            (isContainerParseError(error) || isRangeNotSatisfiableError(error) || isExpiredUrlError(error))
+        ) {
             performAggressiveCacheClear(mediaId)
         }
 
@@ -4006,7 +4010,7 @@ class MusicService :
             }
         }
 
-        // a file that won't parse is usually two streams glued in the cache, which the clear above just dropped, so a fresh try plays
+        // a file that won't parse is usually two streams glued in the cache, which the clear above just dropped, so a fresh try plays; other io errors retry on what is already cached
         if (error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
             isContainerParseError(error)) {
@@ -4628,8 +4632,12 @@ class MusicService :
 
                 val streamUrl = nonNullPlayback.streamUrl
 
+                // stop trusting the url a little before it really dies, so a range
+                // request near the end doesn't walk into a predictable 403
+                val ttlMs = nonNullPlayback.expiresInSeconds * 1000L
+                val expiryMarginMs = minOf(5 * 60_000L, ttlMs / 10)
                 songUrlCache[mediaId] =
-                    streamUrl to System.currentTimeMillis() + (nonNullPlayback.expiresInSeconds * 1000L)
+                    streamUrl to System.currentTimeMillis() + ttlMs - expiryMarginMs
                 songStreamHeaders[mediaId] = nonNullPlayback.headers
                 if (nonNullPlayback.fromStudio) {
                     Handler(Looper.getMainLooper()).post {

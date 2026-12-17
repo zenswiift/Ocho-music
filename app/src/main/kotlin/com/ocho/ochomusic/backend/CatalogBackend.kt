@@ -39,12 +39,19 @@ import com.ocho.ochomusic.module.catalog.SongItem
 import com.ocho.ochomusic.module.catalog.StreamTrackingInfo
 import com.ocho.ochomusic.module.catalog.VideoCaptionsInfo
 import com.ocho.ochomusic.module.catalog.WatchEndpoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.IOException
 import java.net.Proxy
+import kotlin.coroutines.coroutineContext
 import kotlin.random.Random
 
 /** thrown when a caller asks for online catalog data while no catalog .ochopck is installed */
@@ -212,14 +219,39 @@ object CatalogBackend {
         }
     }
 
-    private inline fun <T> withBackend(block: (CatalogModule) -> T): Result<T> {
+    // a pack that hangs (a bot check, a stuck web view) used to hang the caller with it:
+    // home, search and the song being resolved waited forever and no retry ever fired.
+    // the wait now has a deadline; the pack call itself is asked to stop, and if it is
+    // stuck in code that never checks, the caller still gets its answer on time
+    private suspend fun <T> withBackend(
+        timeoutMs: Long = CatalogTimeoutMs,
+        block: suspend (CatalogModule) -> T,
+    ): Result<T> {
         if (offline) return Result.failure(IOException("Offline mode is enabled"))
         val module = activeModule ?: return Result.failure(NoBackendInstalledException())
-        return runCatching { block(module) }
+        return try {
+            // a child scope of our own, so giving up on the wait doesn't wait for a
+            // pack call that is stuck somewhere cancellation can't reach
+            val answer = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+                .async { Result.success(block(module)) }
+            val value = withTimeoutOrNull(timeoutMs) { answer.await() }
+            if (value == null) {
+                answer.cancel()
+                Result.failure(IOException("Source pack did not answer in time"))
+            } else {
+                value
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
-    private inline fun <T> withBackendNonNull(block: (CatalogModule) -> T?): Result<T> =
-        withBackend(block).mapCatching { it ?: throw NoPackAnswerException() }
+    private suspend fun <T> withBackendNonNull(
+        timeoutMs: Long = CatalogTimeoutMs,
+        block: suspend (CatalogModule) -> T?,
+    ): Result<T> = withBackend(timeoutMs, block).mapCatching { it ?: throw NoPackAnswerException() }
 
     fun clearGuestSession() {
         visitorData = null
@@ -253,7 +285,7 @@ object CatalogBackend {
     // ---- search and suggestions ----
 
     suspend fun searchSuggestions(query: String): Result<SearchSuggestions> =
-        withBackend { it.searchSuggestions(query) }
+        withBackend(SuggestionsTimeoutMs) { it.searchSuggestions(query) }
 
     suspend fun searchSummary(query: String): Result<SearchSummaryPage> =
         withBackend { it.searchSummary(query) }
@@ -334,7 +366,7 @@ object CatalogBackend {
         preferVideo: Boolean = false,
         preferStudio: Boolean = false,
         preferMp4: Boolean = false,
-    ): Result<BackendAudioStream> = withBackendNonNull {
+    ): Result<BackendAudioStream> = withBackendNonNull(ResolveTimeoutMs) {
         it.resolveAudioStream(videoId, playlistId, quality, networkMetered, preferVideo, preferStudio, preferMp4)
     }.onSuccess { stream ->
         if (stream.isPremium && accountIsPremium != true) {
@@ -344,7 +376,7 @@ object CatalogBackend {
     }
 
     suspend fun resolveVideoStreams(videoId: String): Result<BackendVideoStreams> =
-        withBackendNonNull { it.resolveVideoStreams(videoId) }
+        withBackendNonNull(ResolveTimeoutMs) { it.resolveVideoStreams(videoId) }
 
     // ---- captions and transcripts ----
 
@@ -443,6 +475,11 @@ object CatalogBackend {
         }
 }
 
+// generous deadlines: a slow network still answers, a hung pack no longer holds the app
+private const val CatalogTimeoutMs = 20_000L
+private const val SuggestionsTimeoutMs = 8_000L
+private const val ResolveTimeoutMs = 30_000L
+
 private const val MAX_CONTINUATION_PAGES = 500
 private const val MAX_CONSECUTIVE_EMPTY_PAGES = 3
 
@@ -461,7 +498,7 @@ private suspend fun <T> fetchContinuationWithRetry(block: suspend () -> Result<T
 
 /** walks continuation pages of a playlist until exhausted or the safety cap is reached */
 @JvmName("completedPlaylistPage")
-suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching {
+suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = try {
     val page = getOrThrow()
     val songs = page.songs.toMutableList()
     var continuation = page.songsContinuation
@@ -481,12 +518,16 @@ suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching
         }
         continuation = next.continuation
     }
-    page.copy(songs = songs, songsContinuation = continuation)
+    Result.success(page.copy(songs = songs, songsContinuation = continuation))
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
 }
 
 /** walks continuation pages of a library shelf until exhausted or the safety cap is reached */
 @JvmName("completedLibraryPage")
-suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> = runCatching {
+suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> = try {
     val page = getOrThrow()
     val items = page.items.toMutableList()
     var continuation = page.continuation
@@ -506,5 +547,9 @@ suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> = runCatching {
         }
         continuation = next.continuation
     }
-    page.copy(items = items, continuation = continuation)
+    Result.success(page.copy(items = items, continuation = continuation))
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(e)
 }

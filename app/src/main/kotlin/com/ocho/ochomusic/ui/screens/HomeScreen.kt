@@ -687,6 +687,7 @@ fun HomeScreen(
         }
     }
     val homePage by viewModel.homePage.collectAsState()
+    val homeLoadFailed by viewModel.homeLoadFailed.collectAsState()
     val userRecommendedSongs by viewModel.userRecommendedSongs.collectAsState()
     val promotedHomeSectionIndex by viewModel.promotedHomeSectionIndex.collectAsState()
     val dailyDiscover by viewModel.dailyDiscover.collectAsState()
@@ -1354,6 +1355,30 @@ fun HomeScreen(
                             bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
                         )
                     ) {
+                if (homeLoadFailed) {
+                    item(key = "home_load_failed", contentType = "home_error") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.error_unknown),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(R.string.retry),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clickable { viewModel.refresh() }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
                 when (homeStyle) {
                     HomeStyle.OCHO -> {
                         item(key = "hero", contentType = "hero") {

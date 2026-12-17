@@ -88,11 +88,19 @@ internal object Wire {
 
     inline fun <reified T> encode(value: T): JsonElement = json.parseToJsonElement(json.encodeToString(value))
 
+    // the last pack answer that wouldn't read, kept where diagnostics can find it:
+    // a mismatch like this once emptied home and search with nothing to show for it
+    @Volatile
+    var lastDecodeError: String? = null
+
     inline fun <reified T> decodeOrNull(element: JsonElement?): T? {
         if (element == null || element is JsonNull) return null
         // an answer that doesn't fit the model used to vanish into "no answer from source pack"; say why so it can be fixed
         return runCatching { json.decodeFromString<T>(element.toString()) }
-            .onFailure { System.err.println("Wire: couldn't read the pack's answer: ${it.message?.take(500)}") }
+            .onFailure {
+                lastDecodeError = it.message?.take(500)
+                System.err.println("Wire: couldn't read the pack's answer: $lastDecodeError")
+            }
             .getOrNull()
     }
 
