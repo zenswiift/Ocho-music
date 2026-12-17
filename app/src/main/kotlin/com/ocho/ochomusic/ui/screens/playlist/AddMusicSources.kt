@@ -130,8 +130,7 @@ private suspend fun songsLike(seed: Song): List<SongItem> {
         ?.takeIf { it.isNotEmpty() }
         ?.let { return it }
 
-    CatalogBackend.next(WatchEndpoint(videoId = videoId)).getOrNull()?.relatedEndpoint
-        ?.let { CatalogBackend.related(it).getOrNull()?.songs }
+    CatalogBackend.relatedForSong(videoId, seed.artists.firstNotNullOfOrNull { it.id }).getOrNull()?.songs
         ?.takeIf { it.isNotEmpty() }
         ?.let { return it }
 

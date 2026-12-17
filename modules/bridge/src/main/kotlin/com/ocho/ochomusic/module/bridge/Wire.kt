@@ -37,6 +37,12 @@ import com.ocho.ochomusic.module.StreamFormat
 import com.ocho.ochomusic.module.StreamOption
 import com.ocho.ochomusic.module.TrackMetadata
 import com.ocho.ochomusic.module.TrackQuery
+import com.ocho.ochomusic.module.catalog.AlbumItem
+import com.ocho.ochomusic.module.catalog.ArtistItem
+import com.ocho.ochomusic.module.catalog.NextResult
+import com.ocho.ochomusic.module.catalog.PlaylistItem
+import com.ocho.ochomusic.module.catalog.RelatedPage
+import com.ocho.ochomusic.module.catalog.SongItem
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -105,6 +111,36 @@ internal object Wire {
     }
 
     inline fun <reified T> decodeOrDefault(element: JsonElement?, default: T): T = decodeOrNull<T>(element) ?: default
+
+    // a related page used to die whole if one album or song in it didn't fit the model,
+    // and the hero card and autoplay just came back empty: read each list on its own
+    // and drop only the entries that won't read
+    fun decodeRelatedPage(element: JsonElement?): RelatedPage? {
+        decodeOrNull<RelatedPage>(element)?.let { return it }
+        val obj = element as? JsonObject ?: return null
+        fun <T> items(key: String, read: (JsonElement) -> T?): List<T> =
+            (obj[key] as? JsonArray).orEmpty().mapNotNull(read)
+        val page = RelatedPage(
+            songs = items("songs") { decodeOrNull<SongItem>(it) },
+            albums = items("albums") { decodeOrNull<AlbumItem>(it) },
+            artists = items("artists") { decodeOrNull<ArtistItem>(it) },
+            playlists = items("playlists") { decodeOrNull<PlaylistItem>(it) },
+        )
+        return page.takeIf {
+            it.songs.isNotEmpty() || it.albums.isNotEmpty() || it.artists.isNotEmpty() || it.playlists.isNotEmpty()
+        }
+    }
+
+    // same for next(): one unreadable queue item must not take the related endpoint
+    // down with it, or every recommendation caller bails on a null endpoint
+    fun decodeNextResult(element: JsonElement?): NextResult? {
+        decodeOrNull<NextResult>(element)?.let { return it }
+        val obj = element as? JsonObject ?: return null
+        val trimmed = JsonObject(obj - "items" - "chips")
+        val base = decodeOrNull<NextResult>(trimmed) ?: return null
+        val items = (obj["items"] as? JsonArray).orEmpty().mapNotNull { decodeOrNull<SongItem>(it) }
+        return base.copy(items = items)
+    }
 
     fun parse(text: String): JsonElement = runCatching { json.parseToJsonElement(text) }.getOrDefault(JsonNull)
 

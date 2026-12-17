@@ -87,7 +87,7 @@ data class WatchEndpoint(
 
 @Serializable
 data class BrowseEndpoint(
-    val browseId: String,
+    val browseId: String = "",
     val params: String? = null,
     val pageType: String? = null,
 ) {
@@ -132,14 +132,14 @@ sealed class CatalogItem {
 @Serializable
 data class SongItem(
     override val id: String,
-    override val title: String,
-    val artists: List<CatalogArtistRef>,
+    override val title: String = "",
+    val artists: List<CatalogArtistRef> = emptyList(),
     val album: CatalogAlbumRef? = null,
     val duration: Int? = null,
     val musicVideoType: String? = null,
     val chartPosition: Int? = null,
     val chartChange: String? = null,
-    override val thumbnail: String,
+    override val thumbnail: String = "",
     override val explicit: Boolean = false,
     val endpoint: WatchEndpoint? = null,
     val setVideoId: String? = null,
@@ -157,13 +157,13 @@ data class SongItem(
 
 @Serializable
 data class AlbumItem(
-    val browseId: String,
-    val playlistId: String,
+    val browseId: String = "",
+    val playlistId: String = browseId,
     override val id: String = browseId,
-    override val title: String,
+    override val title: String = "",
     val artists: List<CatalogArtistRef>? = null,
     val year: Int? = null,
-    override val thumbnail: String,
+    override val thumbnail: String = "",
     override val explicit: Boolean = false,
     val description: String? = null,
     val externalShareUrl: String? = null,

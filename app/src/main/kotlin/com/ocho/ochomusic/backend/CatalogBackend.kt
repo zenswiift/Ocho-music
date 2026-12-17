@@ -5,7 +5,10 @@ package com.ocho.ochomusic.backend
 import com.ocho.ochomusic.module.CatalogModule
 import com.ocho.ochomusic.module.CatalogSessionConfig
 import com.ocho.ochomusic.module.catalog.AccountInfo
+import android.util.Log
 import com.ocho.ochomusic.module.catalog.AlbumItem
+import com.ocho.ochomusic.module.catalog.ArtistItem
+import com.ocho.ochomusic.module.catalog.PlaylistItem
 import com.ocho.ochomusic.module.catalog.AlbumPage
 import com.ocho.ochomusic.module.catalog.ArtistItemsContinuationPage
 import com.ocho.ochomusic.module.catalog.ArtistItemsPage
@@ -69,6 +72,8 @@ class OfflineModeException(
 
 /** single runtime gateway for catalog, search, browse, radio, audio/video streams, and sync */
 object CatalogBackend {
+
+    private const val TAG = "OchoRelated"
 
     @Volatile
     private var activeModule: CatalogModule? = null
@@ -352,6 +357,56 @@ object CatalogBackend {
 
     suspend fun related(endpoint: BrowseEndpoint): Result<RelatedPage> =
         withBackendNonNull { it.related(endpoint) }
+
+    // recommendations for one song, with a way out when the pack's next() answer carries
+    // no related endpoint (a legacy-pack field mismatch used to bail every caller here,
+    // so the hero card lost its swipe pages and autoplay stayed empty): related page
+    // first, then the song's own radio, then the artist's tracks
+    suspend fun relatedForSong(songId: String, artistId: String? = null): Result<RelatedPage> {
+        val nextResult = next(WatchEndpoint(videoId = songId))
+        val endpoint = nextResult.getOrNull()?.relatedEndpoint
+        if (endpoint != null && endpoint.browseId.isNotBlank()) {
+            val page = related(endpoint)
+            val found = page.getOrNull()
+            if (found != null && (found.songs.isNotEmpty() || found.albums.isNotEmpty() ||
+                    found.artists.isNotEmpty() || found.playlists.isNotEmpty())
+            ) {
+                return page
+            }
+            Log.w(TAG, "related page empty/failed for $songId: ${page.exceptionOrNull()?.message}")
+        } else {
+            Log.w(
+                TAG,
+                "next() gave no related endpoint for $songId " +
+                    "(next ok=${nextResult.isSuccess}, items=${nextResult.getOrNull()?.items?.size})",
+            )
+        }
+        // the song's radio station is the same suggestions by another door
+        val radioSongs = next(WatchEndpoint(videoId = songId, playlistId = "RDAMVM$songId"))
+            .getOrNull()?.items.orEmpty()
+            .filter { it.id != songId }
+            .distinctBy { it.id }
+        if (radioSongs.isNotEmpty()) return Result.success(RelatedPage(songs = radioSongs))
+        // last resort: the artist's own page, flattened into a related-shaped answer
+        val artist = artistId?.takeIf { it.isNotBlank() } ?: nextResult.getOrNull()?.items
+            ?.firstOrNull { it.id == songId }?.artists?.firstNotNullOfOrNull { it.id }
+        if (artist != null) {
+            val items = artist(artist).getOrNull()?.sections.orEmpty().flatMap { it.items }
+            val page = RelatedPage(
+                songs = items.filterIsInstance<SongItem>().filter { it.id != songId }.distinctBy { it.id },
+                albums = items.filterIsInstance<AlbumItem>().distinctBy { it.id },
+                artists = items.filterIsInstance<ArtistItem>().distinctBy { it.id },
+                playlists = items.filterIsInstance<PlaylistItem>().distinctBy { it.id },
+            )
+            if (page.songs.isNotEmpty() || page.albums.isNotEmpty() ||
+                page.artists.isNotEmpty() || page.playlists.isNotEmpty()
+            ) {
+                return Result.success(page)
+            }
+        }
+        Log.w(TAG, "no recommendations found for $songId (radio and artist fallbacks empty)")
+        return Result.success(RelatedPage())
+    }
 
     suspend fun queue(videoIds: List<String>? = null, playlistId: String? = null): Result<List<SongItem>> =
         withBackend { it.queue(videoIds, playlistId) }

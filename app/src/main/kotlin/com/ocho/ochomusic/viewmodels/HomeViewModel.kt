@@ -373,9 +373,8 @@ class HomeViewModel @Inject constructor(
         kotlinx.coroutines.coroutineScope {
             seeds.map { seed ->
                 launch(Dispatchers.IO) {
-                    val endpoint = CatalogBackend.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.relatedEndpoint
-                    if (endpoint != null) {
-                        CatalogBackend.related(endpoint).onSuccess { page ->
+                    run {
+                        CatalogBackend.relatedForSong(seed.id, seed.artists.firstNotNullOfOrNull { it.id }).onSuccess { page ->
                             val candidates = page.songs.filter { item ->
                                 item.id != seed.id && item.id !in hidden &&
                                     !(hideVideoSongs && item.isVideoSong) &&
@@ -390,7 +389,7 @@ class HomeViewModel @Inject constructor(
                                     DailyDiscoverItem(
                                         seed = seed,
                                         recommendation = recommendation,
-                                        relatedEndpoint = endpoint
+                                        relatedEndpoint = null
                                     )
                                 )
                             }
@@ -463,9 +462,8 @@ class HomeViewModel @Inject constructor(
 
             songSeeds.map { seed ->
                 launch(Dispatchers.IO) {
-                    val endpoint = CatalogBackend.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.relatedEndpoint
-                    if (endpoint != null) {
-                        CatalogBackend.related(endpoint).onSuccess { page ->
+                    run {
+                        CatalogBackend.relatedForSong(seed.id, seed.artists.firstNotNullOfOrNull { it.id }).onSuccess { page ->
                             page.playlists.forEach { playlist ->
                                 if (playlist.author?.name != "YouTube Music" &&
                                     playlist.author?.name != "YouTube" &&
@@ -754,9 +752,9 @@ class HomeViewModel @Inject constructor(
                 .shuffled().take(3)
                 .map { song ->
                     async(Dispatchers.IO) {
-                        val endpoint = CatalogBackend.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
+                        val page = CatalogBackend.relatedForSong(song.id, song.artists.firstNotNullOfOrNull { it.id }).getOrNull()
+                            ?.takeIf { it.songs.isNotEmpty() || it.albums.isNotEmpty() || it.artists.isNotEmpty() || it.playlists.isNotEmpty() }
                             ?: return@async null
-                        val page = CatalogBackend.related(endpoint).getOrNull() ?: return@async null
                         SimilarRecommendation(
                             title = song,
                             items = (page.songs.shuffled().take(10) +

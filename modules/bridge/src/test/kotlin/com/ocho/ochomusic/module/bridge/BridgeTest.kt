@@ -209,6 +209,32 @@ class BridgeTest {
     }
 
     @Test
+    fun nextAndRelatedSurviveLegacyShapes() {
+        // related endpoint present, one queue item unreadable: endpoint must survive
+        val next = Wire.decodeNextResult(
+            Wire.parse(
+                """{"items":[{"id":"a","title":"A"},{"id":7}],""" +
+                    """"relatedEndpoint":{"browseId":"MPTCabc","pageType":"MUSIC_PAGE_TYPE_TRACK_RELATED"}}""",
+            ),
+        )
+        assertEquals("MPTCabc", next?.relatedEndpoint?.browseId)
+        assertEquals(listOf("a"), next?.items?.map { it.id })
+        // related endpoint field missing entirely (legacy pack skew): reads as null, not a failure
+        val bare = Wire.decodeNextResult(Wire.parse("""{"items":[{"id":"a","title":"A"}]}"""))
+        assertEquals(null, bare?.relatedEndpoint)
+        assertEquals(1, bare?.items?.size)
+        // related page with a song missing thumbnail/artists and a broken album:
+        // the good songs must still come through instead of an empty page
+        val page = Wire.decodeRelatedPage(
+            Wire.parse(
+                """{"songs":[{"id":"s1","title":"One"},{"id":"s2","title":"Two","thumbnail":"t"}],""" +
+                    """"albums":[{"browseId":9}],"artists":[],"playlists":[]}""",
+            ),
+        )
+        assertEquals(listOf("s1", "s2"), page?.songs?.map { it.id })
+    }
+
+    @Test
     fun itSaysWhatItIsAndOnlyClaimsTheListsItHas() {
         val (module, host) = open()
         assertEquals("fake", module.info.id)

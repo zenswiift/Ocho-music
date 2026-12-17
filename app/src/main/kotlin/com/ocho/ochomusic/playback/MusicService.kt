@@ -2406,10 +2406,10 @@ class MusicService :
             }
         }
         if (!database.hasRelatedSongs(mediaId)) {
-            val relatedEndpoint =
-                CatalogBackend.next(WatchEndpoint(videoId = mediaId)).getOrNull()?.relatedEndpoint
-                    ?: return
-            val relatedPage = CatalogBackend.related(relatedEndpoint).getOrNull() ?: return
+            val relatedPage = CatalogBackend.relatedForSong(
+                mediaId,
+                mediaMetadata.artists.firstNotNullOfOrNull { it.id },
+            ).getOrNull()?.takeIf { it.songs.isNotEmpty() } ?: return
             database.query {
                 relatedPage.songs
                     .map(SongItem::toMediaMetadata)
@@ -2886,9 +2886,8 @@ class MusicService :
 
         val relatedItems = runCatching {
             withContext(Dispatchers.IO) {
-                val relatedEndpoint = CatalogBackend.next(WatchEndpoint(videoId = seed)).getOrNull()?.relatedEndpoint
-                    ?: return@withContext emptyList()
-                CatalogBackend.related(relatedEndpoint).getOrNull()?.songs.orEmpty().map { it.toMediaItem() }
+                CatalogBackend.relatedForSong(seed, seedItem.metadata?.artists?.firstNotNullOfOrNull { it.id })
+                    .getOrNull()?.songs.orEmpty().map { it.toMediaItem() }
             }
         }.getOrDefault(emptyList()).fresh()
         if (relatedItems.isNotEmpty()) return relatedItems
@@ -3112,9 +3111,7 @@ class MusicService :
     // the songs youtube lists as related to [songId], for when its station won't load
     private suspend fun relatedSongs(songId: String, hideExplicit: Boolean, hideVideoSongs: Boolean): List<MediaItem> =
         withContext(Dispatchers.IO) {
-            val related = CatalogBackend.next(WatchEndpoint(videoId = songId)).getOrNull()?.relatedEndpoint
-                ?: return@withContext emptyList()
-            val raw = CatalogBackend.related(related).getOrNull()?.songs.orEmpty()
+            val raw = CatalogBackend.relatedForSong(songId).getOrNull()?.songs.orEmpty()
                 .map { it.toMediaItem() }
                 .filterExplicit(hideExplicit)
             raw.filterVideoSongs(hideVideoSongs).ifEmpty { raw }
@@ -3169,8 +3166,8 @@ class MusicService :
                                     }
                                 }.onFailure {
 
-                                    CatalogBackend.next(WatchEndpoint(videoId = currentSong.id)).getOrNull()?.relatedEndpoint?.let { relatedEndpoint ->
-                                        CatalogBackend.related(relatedEndpoint).onSuccess { relatedPage ->
+                                    CatalogBackend.relatedForSong(currentSong.id, currentSong.artists.firstNotNullOfOrNull { it.id })
+                                        .onSuccess { relatedPage ->
                                             val relatedItems = relatedPage.songs
                                                 .filter { it.id != currentSong.id }
                                                 .map { it.toMediaItem() }
@@ -3179,7 +3176,6 @@ class MusicService :
 
                                             }
                                         }
-                                    }
                                 }
                             }
                         }

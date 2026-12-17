@@ -482,10 +482,10 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
         (call("channelId", buildJsonObject { put("browseId", browseId) }) as? JsonPrimitive)?.contentOrNull
 
     override suspend fun next(endpoint: WatchEndpoint, continuation: String?): NextResult? =
-        Wire.decodeOrNull(call("next", buildJsonObject { put("endpoint", Wire.encode(endpoint)); put("continuation", continuation) }))
+        Wire.decodeNextResult(call("next", buildJsonObject { put("endpoint", Wire.encode(endpoint)); put("continuation", continuation) }))
 
     override suspend fun related(endpoint: BrowseEndpoint): RelatedPage? =
-        Wire.decodeOrNull(call("related", buildJsonObject { put("endpoint", Wire.encode(endpoint)) }))
+        Wire.decodeRelatedPage(call("related", buildJsonObject { put("endpoint", Wire.encode(endpoint)) }))
 
     override suspend fun queue(videoIds: List<String>?, playlistId: String?): List<SongItem> =
         Wire.decodeOrDefault(call("queue", buildJsonObject {

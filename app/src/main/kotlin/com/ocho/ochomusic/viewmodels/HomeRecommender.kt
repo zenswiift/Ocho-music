@@ -163,9 +163,9 @@ class HomeRecommender(
             seeds.map { seed ->
                 async(Dispatchers.IO) {
                     gate.withPermit {
-                        val endpoint = CatalogBackend.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.relatedEndpoint
+                        val page = CatalogBackend.relatedForSong(seed.id, seed.artists.firstNotNullOfOrNull { it.id }).getOrNull()
+                            ?.takeIf { it.songs.isNotEmpty() || it.playlists.isNotEmpty() }
                             ?: return@withPermit null
-                        val page = CatalogBackend.related(endpoint).getOrNull() ?: return@withPermit null
                         val songs = pick(page.songs.filter { it.id != seed.id }, profile, hideExplicit, limit = 10, perArtist = 2)
                         val playlists = page.playlists.filterExplicit(hideExplicit).take(3)
                         HomeCategory(

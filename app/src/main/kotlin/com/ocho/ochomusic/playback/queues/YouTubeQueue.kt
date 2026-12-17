@@ -137,12 +137,16 @@ class YouTubeQueue(
         seedId: String,
         relatedEndpoint: com.ocho.ochomusic.module.catalog.BrowseEndpoint?,
     ): List<MediaItem> {
-        val resolvedRelated = relatedEndpoint
-            ?: runCatching { CatalogBackend.next(WatchEndpoint(videoId = seedId)).getOrNull()?.relatedEndpoint }.getOrNull()
-        val relatedSongs = resolvedRelated?.let { ep ->
-            runCatching { CatalogBackend.related(ep).getOrNull()?.songs.orEmpty().map { it.toMediaItem() } }
-                .getOrDefault(emptyList())
-        }.orEmpty()
+        val relatedSongs = runCatching {
+            val page = if (relatedEndpoint != null) {
+                CatalogBackend.related(relatedEndpoint).getOrNull()
+                    ?.takeIf { it.songs.isNotEmpty() }
+                    ?: CatalogBackend.relatedForSong(seedId, preloadItem?.artists?.firstNotNullOfOrNull { it.id }).getOrNull()
+            } else {
+                CatalogBackend.relatedForSong(seedId, preloadItem?.artists?.firstNotNullOfOrNull { it.id }).getOrNull()
+            }
+            page?.songs.orEmpty().map { it.toMediaItem() }
+        }.getOrDefault(emptyList())
         if (relatedSongs.isNotEmpty()) return relatedSongs
 
         val artistId = preloadItem?.artists?.firstNotNullOfOrNull { it.id } ?: return emptyList()
