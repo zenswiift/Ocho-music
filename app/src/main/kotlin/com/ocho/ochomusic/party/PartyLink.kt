@@ -1,7 +1,8 @@
 // listening party invite links: one link carries the song, where it was, and when the
 // link was made, so a friend's ocho can start the same song at the same spot. there is
 // no server and no account: the link itself is the whole setup. later pauses and seeks
-// on the host do not follow, because nothing connects the two phones after the join
+// on the host do not follow, because nothing connects the two phones after the join;
+// a fresh link re-syncs
 
 package com.ocho.ochomusic.party
 
