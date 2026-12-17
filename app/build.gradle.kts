@@ -35,8 +35,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.ocho.ochomusic"
         minSdk = 24
         targetSdk = 37
-        versionCode = 82
-        versionName = "1.0.0"
+        versionCode = 83
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

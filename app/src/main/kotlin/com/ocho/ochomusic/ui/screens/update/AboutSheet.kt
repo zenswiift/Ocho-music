@@ -122,6 +122,98 @@ private val LeadDevs =
         ),
     )
 
+private val BaseCredits =
+    listOf(
+        CreditEntry(
+            name = "realidkroo",
+            subtitle = "Original upstream developer · GPL-3.0 attribution",
+            githubUser = "realidkroo",
+            url = "https://github.com/realidkroo/Mochy-Music",
+        ),
+        CreditEntry(
+            name = "vivizzz007",
+            subtitle = "Vivimusic dev, The base of this app",
+            githubUser = "vivizzz007",
+            url = "https://github.com/vivizzz007/vivi-music",
+        ),
+        CreditEntry(
+            name = "Mostafa Alagamy",
+            subtitle = "Metrolist dev, The base of vivmusic too",
+            githubUser = "mostafaalagamy",
+            url = "https://github.com/mostafaalagamy/Metrolist",
+        ),
+    )
+
+private val MoreCredits =
+    listOf(
+        CreditEntry(
+            name = "maxrave-dev",
+            subtitle = "SimpMusic · lyrics API provider",
+            githubUser = "maxrave-dev",
+            url = "https://github.com/maxrave-dev/SimpMusic",
+        ),
+        CreditEntry(
+            name = "Rukamori",
+            subtitle = "ArchiveTune · design & architecture inspiration",
+            githubUser = "rukamori",
+            url = "https://github.com/rukamori/ArchiveTune",
+        ),
+        CreditEntry(
+            name = "fast4x",
+            subtitle = "RiMusic · YouTube Music InnerTube service wrapper",
+            githubUser = "fast4x",
+            url = "https://github.com/fast4x/RiMusic",
+        ),
+        CreditEntry(
+            name = "tranxuanthang",
+            subtitle = "LRCLIB · synchronized LRC lyrics provider",
+            githubUser = "tranxuanthang",
+            url = "https://github.com/tranxuanthang/lrclib",
+        ),
+        CreditEntry(
+            name = "monochrome-music",
+            subtitle = "Monochrome Music · lossless FLAC streams",
+            githubUser = "monochrome-music",
+            url = "https://github.com/monochrome-music/monochrome",
+        ),
+        CreditEntry(
+            name = "Jaakko Pasanen",
+            subtitle = "AutoEq · headphone equalizer database",
+            githubUser = "jaakkopasanen",
+            url = "https://github.com/jaakkopasanen/AutoEq",
+        ),
+        CreditEntry(
+            name = "Ibra Al Tabian",
+            subtitle = "LyricsPlus · open source lyrics server",
+            githubUser = "ibratabian17",
+            url = "https://github.com/ibratabian17/LyricsPlus",
+        ),
+        CreditEntry(
+            name = "Boidushya",
+            subtitle = "Better Lyrics API · synced syllable lyrics",
+            githubUser = "boidushya",
+            url = "https://github.com/better-lyrics/api",
+        ),
+        CreditEntry(
+            name = "James Fung",
+            subtitle = "JamesDSP · Liveprog's EEL2 engine and the Progenitor reverb",
+            githubUser = "james34602",
+            url = "https://github.com/james34602/JamesDSPManager",
+        ),
+        CreditEntry(
+            name = "Tim Schneeberger",
+            subtitle = "JDSP4Linux & RootlessJamesDSP · Liveprog scripts and knobs",
+            githubUser = "ThePBone",
+            url = "https://github.com/Audio4Linux/JDSP4Linux",
+        ),
+        CreditEntry(
+            name = "tryptz",
+            subtitle = "Tryptify · mixer, FX chain, decay graph & USB DAC inspiration",
+            githubUser = "tryptz",
+            url = "https://github.com/tryptz/Tryptify",
+        ),
+    )
+
 private val Licenses =
     listOf(
         LicenseEntry(
@@ -382,12 +474,6 @@ private fun ColumnScope.AboutSheetContent(
     val installed = shortVersion(BuildConfig.VERSION_NAME)
     val scrollState = rememberScrollState()
     val ringScrollRangePx = with(LocalDensity.current) { 180.dp.toPx() }
-    var contributors by remember { mutableStateOf(cachedContributors ?: FallbackContributors) }
-
-    LaunchedEffect(Unit) {
-        contributors = fetchContributors()
-    }
-
     // the page starts under the sheet's handle now, so the ring and the first row sit that much lower
     val room = sheetHandleRoom()
     Box(Modifier.fillMaxWidth()) {
@@ -505,7 +591,7 @@ private fun ColumnScope.AboutSheetContent(
                 LeadDevs.forEach { dev ->
                     PersonRow(
                         name = dev.name,
-                        subtitle = null,
+                        subtitle = "Cool contributor · Ocho",
                         avatarUrl = githubAvatarUrl(dev.githubUser),
                         fallbackRes = dev.fallbackAvatar,
                         showArrow = true,
@@ -514,32 +600,14 @@ private fun ColumnScope.AboutSheetContent(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
-            SectionHeader(stringResource(R.string.about_we_wont_exist))
-            Spacer(Modifier.height(8.dp))
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MenuRowSurface)
-                        .padding(vertical = 6.dp),
-            ) {
-                BaseCredits.forEach { credit ->
-                    PersonRow(
-                        name = credit.name,
-                        subtitle = credit.subtitle,
-                        avatarUrl = githubAvatarUrl(credit.githubUser),
-                        showArrow = false,
-                        onClick = { context.openUrl(credit.url) },
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            AndMoreRow(
-                avatars = remember { MoreCredits.take(3).map { githubAvatarUrl(it.githubUser) } },
-                onClick = { popup.showCreditsSheet() },
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Based on Mochy Music by realidkroo",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = (-0.2).sp,
+                color = Color.White.copy(alpha = 0.55f),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp),
             )
 
             Spacer(Modifier.height(18.dp))
@@ -572,27 +640,6 @@ private fun ColumnScope.AboutSheetContent(
                 )
             }
 
-            Spacer(Modifier.height(18.dp))
-            SectionHeader(stringResource(R.string.about_cool_contributors))
-            Spacer(Modifier.height(8.dp))
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MenuRowSurface)
-                        .padding(vertical = 6.dp),
-            ) {
-                contributors.forEach { contributor ->
-                    PersonRow(
-                        name = contributor.login,
-                        subtitle = null,
-                        avatarUrl = contributor.avatarUrl,
-                        showArrow = false,
-                        onClick = { context.openUrl(contributor.profileUrl) },
-                    )
-                }
-            }
             Spacer(Modifier.height(8.dp))
         }
     }
