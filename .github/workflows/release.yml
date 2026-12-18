@@ -24,7 +24,7 @@ jobs:
     name: Build signed APKs
     runs-on: ubuntu-latest
     # forks never get the keys, and a build without them would be signed with a throwaway one
-    if: github.repository == 'zenswiift/Ocho-Music'
+    if: github.repository == 'zenswiift/Ocho-Music' || github.repository == 'zephyrenf/Ocho-Music'
     env:
       TAG: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
       BUILD: ${{ github.event.inputs.build || 'release-arm64' }}
