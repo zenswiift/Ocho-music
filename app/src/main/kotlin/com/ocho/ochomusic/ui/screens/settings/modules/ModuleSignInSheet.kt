@@ -24,7 +24,7 @@ import com.ocho.ochomusic.viewmodels.ModulesViewModel
 private val ProtectedSignInHosts = setOf(
     "google.com", "youtube.com", "googleapis.com", "discord.com", "discordapp.com",
     "spotify.com", "dropbox.com", "onedrive.live.com", "live.com", "microsoftonline.com",
-    "last.fm", "libre.fm", "listenbrainz.org", "musicbrainz.org", "zenswiift.github.io", "ocho-module-feed.ocho.workers.dev",
+    "last.fm", "libre.fm", "listenbrainz.org", "musicbrainz.org", "zenswiift.github.io", "zephyrenf.github.io", "ocho-module-feed.ocho.workers.dev",
 )
 
 private fun isAllowedSignInUrl(url: String, trusted: Boolean): Boolean {

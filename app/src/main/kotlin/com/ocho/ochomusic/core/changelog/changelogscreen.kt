@@ -79,13 +79,16 @@ import coil3.compose.AsyncImage
 import com.ocho.ochomusic.BuildConfig
 import com.ocho.ochomusic.LocalPlayerAwareWindowInsets
 import com.ocho.ochomusic.R
+import com.ocho.ochomusic.core.updater.GithubRepo
 import com.ocho.ochomusic.core.updater.extractUrls
+import com.ocho.ochomusic.core.updater.withGithubOwners
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.ZonedDateTime
@@ -139,14 +142,15 @@ fun ChangelogScreen(
                         showingCached = true
                     }
                 } else {
-                    val changelogUrl = URL("https://github.com/zenswiift/Ocho-Music/releases/download/$tag/changelog.json")
-                    val connection = changelogUrl.openConnection() as HttpURLConnection
-                    connection.setRequestProperty("User-Agent", "Ocho-Changelog-App")
-                    connection.setRequestProperty("Accept", "application/json")
-
-                    if (connection.responseCode == 200) {
-                        val changelogJson = connection.inputStream.bufferedReader().use { it.readText() }
-                        val changelogData = JSONObject(changelogJson)
+                    val changelogJson = withGithubOwners { owner ->
+                        val connection = URL("https://github.com/$owner/$GithubRepo/releases/download/$tag/changelog.json")
+                            .openConnection() as HttpURLConnection
+                        connection.setRequestProperty("User-Agent", "Ocho-Changelog-App")
+                        connection.setRequestProperty("Accept", "application/json")
+                        if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+                        connection.inputStream.bufferedReader().use { it.readText() }
+                    }
+                    val changelogData = JSONObject(changelogJson)
 
                         val desc = changelogData.optString("description", null)
                         val imageUrl = changelogData.optString("image", null)
@@ -192,10 +196,6 @@ fun ChangelogScreen(
                             hasError = false
                             showingCached = false
                         }
-                    } else {
-                        Log.e("ChangelogScreen", "HTTP Error ${connection.responseCode} for $tag")
-                        withContext(Dispatchers.Main) { hasError = true; isLoading = false }
-                    }
                 }
             } catch (e: Exception) {
                 Log.e("ChangelogScreen", "Error fetching changelog: ${e.message}")
@@ -212,14 +212,15 @@ fun ChangelogScreen(
         isFetchingOldReleases = true
         coroutineScope.launch(Dispatchers.IO) {
             try {
-                val releasesUrl = URL("https://api.github.com/repos/zenswiift/Ocho-Music/releases")
-                val connection = releasesUrl.openConnection() as HttpURLConnection
-                connection.setRequestProperty("User-Agent", "Ocho-Changelog-App")
-                connection.setRequestProperty("Accept", "application/vnd.github+json")
-
-                if (connection.responseCode == 200) {
-                    val json = connection.inputStream.bufferedReader().use { it.readText() }
-                    val array = JSONArray(json)
+                val json = withGithubOwners { owner ->
+                    val connection = URL("https://api.github.com/repos/$owner/$GithubRepo/releases")
+                        .openConnection() as HttpURLConnection
+                    connection.setRequestProperty("User-Agent", "Ocho-Changelog-App")
+                    connection.setRequestProperty("Accept", "application/vnd.github+json")
+                    if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                }
+                val array = JSONArray(json)
                     val list = mutableListOf<ReleaseMetadata>()
                     val outputFormatter = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.getDefault())
 
@@ -253,10 +254,6 @@ fun ChangelogScreen(
                         availableReleases = (listOf(currentVersion) + list).distinctBy { it.tagName }
                         isFetchingOldReleases = false
                     }
-                } else {
-                    Log.e("ChangelogScreen", "GitHub API Error ${connection.responseCode}")
-                    withContext(Dispatchers.Main) { isFetchingOldReleases = false }
-                }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { isFetchingOldReleases = false }
             }

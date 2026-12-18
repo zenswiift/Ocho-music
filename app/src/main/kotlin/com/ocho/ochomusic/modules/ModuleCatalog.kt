@@ -2,6 +2,8 @@
 
 package com.ocho.ochomusic.modules
 
+import com.ocho.ochomusic.core.updater.GithubRepo
+import com.ocho.ochomusic.core.updater.withGithubOwners
 import com.ocho.ochomusic.module.ModuleFeature
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,9 +39,11 @@ class ModuleCatalog @Inject constructor() {
 
     suspend fun load(): Result<List<CatalogModule>> = withContext(Dispatchers.IO) {
         runCatching {
-            val text = client.newCall(Request.Builder().url(CatalogUrl).build()).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                response.body.string()
+            val text = withGithubOwners { owner ->
+                client.newCall(Request.Builder().url(catalogUrl(owner)).build()).execute().use { response ->
+                    if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                    response.body.string()
+                }
             }
             val modules = JSONObject(text).optJSONArray("modules") ?: return@runCatching emptyList()
             (0 until modules.length()).mapNotNull { index ->
@@ -71,6 +75,7 @@ class ModuleCatalog @Inject constructor() {
     }
 
     private companion object {
-        const val CatalogUrl = "https://raw.githubusercontent.com/zenswiift/Ocho-Music/main/modules/catalog.json"
+        // tried for each owner in GithubOwners, new name first, so the catalog survives the account rename
+        fun catalogUrl(owner: String) = "https://raw.githubusercontent.com/$owner/$GithubRepo/main/modules/catalog.json"
     }
 }

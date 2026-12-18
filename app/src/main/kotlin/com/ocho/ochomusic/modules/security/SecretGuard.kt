@@ -16,7 +16,7 @@ internal object SecretGuard {
     private val hostsBySlot = ConcurrentHashMap<String, String>()
 
     // ocho's own store backend is off-limits to modules
-    private val alwaysBlockedHosts = setOf("zenswiift.github.io", "ocho-module-feed.ocho.workers.dev")
+    private val alwaysBlockedHosts = setOf("zenswiift.github.io", "zephyrenf.github.io", "ocho-module-feed.ocho.workers.dev")
 
     fun register(slot: String, vararg values: String?) {
         val needles = buildSet {

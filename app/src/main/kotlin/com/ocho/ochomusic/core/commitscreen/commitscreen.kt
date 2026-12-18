@@ -62,6 +62,8 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.ocho.ochomusic.LocalPlayerAwareWindowInsets
 import com.ocho.ochomusic.R
+import com.ocho.ochomusic.core.updater.GithubRepo
+import com.ocho.ochomusic.core.updater.withGithubOwners
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,8 +107,10 @@ fun CommitScreen(
         hasError = false
         coroutineScope.launch(Dispatchers.IO) {
             try {
-                val url = URL("https://api.github.com/repos/zenswiift/Ocho-Music/commits?branch=main&per_page=50")
-                val json = url.openStream().bufferedReader().use { it.readText() }
+                val json = withGithubOwners { owner ->
+                    URL("https://api.github.com/repos/$owner/$GithubRepo/commits?branch=main&per_page=50")
+                        .openStream().bufferedReader().use { it.readText() }
+                }
                 val array = JSONArray(json)
                 val outputFormatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
 

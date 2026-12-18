@@ -204,7 +204,7 @@ class ModuleFeed @Inject constructor(
     suspend fun signOut() = withContext(Dispatchers.IO) {
         val session = _session.value
         forgetSession()
-        if (session != null) runCatching { call(Request.Builder().url("$FeedUrl/signout").post(ByteArray(0).toRequestBody()), session)?.close() }
+        if (session != null) runCatching { callWithFallback({ base -> Request.Builder().url("$base/signout").post(ByteArray(0).toRequestBody()) }, session)?.close() }
     }
 
     // the last list the feed gave and when, so opening the store again or one of its charts doesn't ask the worker again straight away
@@ -229,7 +229,7 @@ class ModuleFeed @Inject constructor(
         if (postId in reported) return@withContext
         val session = _session.value ?: return@withContext
         val ok = runCatching {
-            call(Request.Builder().url("$FeedUrl/modules/$postId/download").post(ByteArray(0).toRequestBody()), session)?.use { it.isSuccessful || it.code == 204 }
+            callWithFallback({ base -> Request.Builder().url("$base/modules/$postId/download").post(ByteArray(0).toRequestBody()) }, session)?.use { it.isSuccessful || it.code == 204 }
         }.getOrNull() == true
         // only remembered once it landed, and kept short so the set can't grow without end
         if (ok) prefs.edit { putStringSet(ReportedKey, (reported + postId).toList().takeLast(500).toSet()) }
@@ -241,7 +241,7 @@ class ModuleFeed @Inject constructor(
         if (!isAllowed()) return@withContext FeedResult.Unofficial
         val session = _session.value ?: return@withContext FeedResult.SignedOut
         val response = try {
-            call(Request.Builder().url("$FeedUrl/modules"), session) ?: return@withContext FeedResult.Unofficial
+            callWithFallback({ base -> Request.Builder().url("$base/modules") }, session) ?: return@withContext FeedResult.Unofficial
         } catch (e: IOException) {
             return@withContext FeedResult.Offline
         }
@@ -269,9 +269,11 @@ class ModuleFeed @Inject constructor(
         val session = _session.value ?: return@withContext null
         val folder = File(context.cacheDir, "module_browser").apply { mkdirs() }
         val file = File(folder, if (item != null) "$postId-$item.zip" else "$postId.zip")
-        val url = if (item != null) "$FeedUrl/modules/$postId/zip?item=${Uri.encode(item)}" else "$FeedUrl/modules/$postId/zip"
         runCatching {
-            val response = call(Request.Builder().url(url), session) ?: return@runCatching null
+            val response = callWithFallback({ base ->
+                val url = if (item != null) "$base/modules/$postId/zip?item=${Uri.encode(item)}" else "$base/modules/$postId/zip"
+                Request.Builder().url(url)
+            }, session) ?: return@runCatching null
             response.use { res ->
                 if (res.code == 403) {
                     val body = runCatching { JSONObject(res.body.string()) }.getOrNull()
@@ -301,6 +303,26 @@ class ModuleFeed @Inject constructor(
                 file
             }
         }.getOrNull()
+    }
+
+    // the feed's hosts in the order they're tried: the current one first, so the session token is
+    // never sent to the renamed account's host before that host is really ours; after the rename
+    // the old host stops answering and the new one takes over
+    private fun callWithFallback(build: (base: String) -> Request.Builder, session: String): Response? {
+        var lastFailure: IOException? = null
+        for ((index, base) in FeedUrls.withIndex()) {
+            try {
+                val response = call(build(base), session) ?: return null
+                if (response.code == 404 && index < FeedUrls.lastIndex) {
+                    response.close()
+                    continue
+                }
+                return response
+            } catch (e: IOException) {
+                lastFailure = e
+            }
+        }
+        throw lastFailure ?: IOException("No feed host to try")
     }
 
     // every call carries the build's native signature over what it asks for, and never goes out unsigned
@@ -405,10 +427,13 @@ class ModuleFeed @Inject constructor(
     companion object {
         // the worker's address (see the ocho-module-feed project); blank makes the browser say it isn't set up
         const val FeedUrl = "https://zenswiift.github.io/Ocho-Music/feed"
+        // the same feed under the account's new name, for after the rename (see callWithFallback)
+        val FeedUrls = listOf(FeedUrl, "https://zephyrenf.github.io/Ocho-Music/feed")
         // Discord OAuth2 callback is registered on the workers.dev host; /login shares the same worker and session store
         const val LoginUrl = "https://ocho-module-feed.ocho.workers.dev"
         // public r2 host for store icons and pictures so image loads skip the worker
         const val AssetsUrl = "https://zenswiift.github.io/Ocho-Music/cdn"
+        val AssetsUrls = listOf(AssetsUrl, "https://zephyrenf.github.io/Ocho-Music/cdn")
 
         private const val SessionKey = "session"
         // the store's list is kept this long before it's asked for again
@@ -423,7 +448,9 @@ class ModuleFeed @Inject constructor(
         private val PostIdPattern = Regex("^\\d+$")
         private val ItemIdPattern = Regex("^[A-Za-z0-9_-]{1,128}$")
         // only the feed's own icon and picture addresses, never anything else on its host
-        private val OwnPicturePattern = Regex("^(" + Regex.escape(FeedUrl) + "|" + Regex.escape(AssetsUrl) + ")/(icons/\\d+|pictures/\\d+/\\w+)$")
+        private val OwnPicturePattern = Regex(
+            "^(" + (FeedUrls + AssetsUrls).joinToString("|") { Regex.escape(it) } + ")/(icons/\\d+|pictures/\\d+/\\w+)$"
+        )
 
         /** true for a store icon, banner or preview the feed serves itself; modules stay locked out of the feed, but the store still shows these */
         fun isOwnPicture(url: String?): Boolean = url != null && FeedUrl.isNotBlank() && OwnPicturePattern.matches(url)

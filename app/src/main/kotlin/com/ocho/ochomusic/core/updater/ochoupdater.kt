@@ -319,7 +319,7 @@ fun UpdateScreen(navController: NavHostController) {
                                                 }
                                             }
                                         } else {
-                                            val urlToDownload = currentStatus.apkUrl ?: "https://github.com/zenswiift/Ocho-Music/releases/download/${currentStatus.version}/ocho.apk"
+                                            val urlToDownload = currentStatus.apkUrl ?: "$GithubRepoUrl/releases/download/${currentStatus.version}/ocho.apk"
                                             val downloadRequest = OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
                                                 .setInputData(workDataOf("apk_url" to urlToDownload, "version" to currentStatus.version, "file_size" to currentStatus.size))
                                                 .addTag("update_download")
@@ -641,8 +641,9 @@ suspend fun checkForUpdate(
 ) {
     withContext(Dispatchers.IO) {
         try {
-            val url = URL("https://api.github.com/repos/zenswiift/Ocho-Music/releases")
-            val json = url.openStream().bufferedReader().use { it.readText() }
+            val json = withGithubOwners { owner ->
+                URL("https://api.github.com/repos/$owner/$GithubRepo/releases").openStream().bufferedReader().use { it.readText() }
+            }
             val releases = JSONArray(json)
 
             val currentVersion = BuildConfig.VERSION_NAME
@@ -650,11 +651,15 @@ suspend fun checkForUpdate(
 
             var isNightlyUpdate = false
             var nightlyRunObject: JSONObject? = null
+            var nightlyOwner = GithubOwner
 
             if (betaEnabled) {
                 try {
-                    val nightlyUrl = URL("https://api.github.com/repos/zenswiift/Ocho-Music/actions/workflows/nightly.yml/runs?status=success&per_page=1")
-                    val nightlyJson = nightlyUrl.openStream().bufferedReader().use { it.readText() }
+                    val nightlyJson = withGithubOwners { owner ->
+                        URL("https://api.github.com/repos/$owner/$GithubRepo/actions/workflows/nightly.yml/runs?status=success&per_page=1")
+                            .openStream().bufferedReader().use { it.readText() }
+                            .also { nightlyOwner = owner }
+                    }
                     val nightlyData = JSONObject(nightlyJson)
                     val runs = nightlyData.optJSONArray("workflow_runs")
                     if (runs != null && runs.length() > 0) {
@@ -705,7 +710,7 @@ suspend fun checkForUpdate(
                 changelogList.add(ChangelogSection(context.getString(R.string.changelog), listOf(subjectLine)))
 
                 val formattedReleaseDate = formatGitHubDate(runUpdatedAt)
-                val apkDownloadUrl = "https://nightly.link/zenswiift/Ocho-Music/workflows/nightly.yml/main/ocho-gms-nightly.zip"
+                val apkDownloadUrl = "https://nightly.link/$nightlyOwner/$GithubRepo/workflows/nightly.yml/main/ocho-gms-nightly.zip"
 
                 withContext(Dispatchers.Main) {
                     onSuccess(displayTag, true, changelogList, "~30", formattedReleaseDate, "Bleeding-edge nightly build from main branch.", null, apkDownloadUrl)
@@ -764,9 +769,10 @@ suspend fun checkForUpdate(
                     var description: String? = null
                     var imageUrl: String? = null
                     try {
-                        val changelogUrl =
-                            URL("https://github.com/zenswiift/Ocho-Music/releases/download/$tagWithPrefix/changelog.json")
-                        val changelogJson = changelogUrl.openStream().bufferedReader().use { it.readText() }
+                        val changelogJson = withGithubOwners { owner ->
+                            URL("https://github.com/$owner/$GithubRepo/releases/download/$tagWithPrefix/changelog.json")
+                                .openStream().bufferedReader().use { it.readText() }
+                        }
                         val changelogData = JSONObject(changelogJson)
 
                         description = changelogData.optString("description").takeIf { it.isNotEmpty() }

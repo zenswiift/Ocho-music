@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.ocho.ochomusic.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
@@ -12,8 +13,30 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
+// the account is being renamed zenswiift -> zephyrenf; fetches try the new name first and fall
+// back to the old one, so this build works before, during and after the rename. Display and
+// profile links keep the old name until the rename has actually happened.
 const val GithubOwner = "zenswiift"
+val GithubOwners = listOf("zephyrenf", GithubOwner)
 const val GithubRepo = "Ocho-Music"
+
+/**
+ * Runs [block] for each owner in [GithubOwners] until one succeeds, rethrowing the last failure.
+ * Before the rename the new owner's urls 404 and the old one answers; after it, the reverse.
+ */
+fun <T> withGithubOwners(block: (owner: String) -> T): T {
+    var lastFailure: Exception? = null
+    for (owner in GithubOwners) {
+        try {
+            return block(owner)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastFailure = e
+        }
+    }
+    throw lastFailure ?: IllegalStateException("No GitHub owner to try")
+}
 
 const val GithubProfileUrl = "https://github.com/$GithubOwner"
 const val GithubRepoUrl = "https://github.com/$GithubOwner/$GithubRepo"
@@ -23,8 +46,8 @@ const val ThreadsUrl = "https://www.threads.net/@furfurrfoxx"
 // dev spaces hides the discord row while this is blank
 const val DiscordUrl = ""
 
-private const val ReleasesApi =
-    "https://api.github.com/repos/$GithubOwner/$GithubRepo/releases?per_page=20"
+private fun releasesApi(owner: String) =
+    "https://api.github.com/repos/$owner/$GithubRepo/releases?per_page=20"
 
 data class GithubRelease(
     val title: String,
@@ -146,7 +169,8 @@ suspend fun getPreviousRelease(channel: UpdateChannel, force: Boolean = false): 
 
 private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(Dispatchers.IO) {
     runCatching {
-        val connection = (URL(ReleasesApi).openConnection() as HttpURLConnection).apply {
+      withGithubOwners { owner ->
+        val connection = (URL(releasesApi(owner)).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12_000
             readTimeout = 12_000
             setRequestProperty("Accept", "application/vnd.github+json")
@@ -234,6 +258,7 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                 )
             }
         }
+      }
     }
 }
 

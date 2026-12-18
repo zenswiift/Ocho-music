@@ -61,14 +61,15 @@ object ApkVerifier {
         if (!parsed.isHttps) return false
         if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return false
         val host = parsed.host.lowercase().trimEnd('.')
-        val repoPrefix = "/$GithubOwner/$GithubRepo/".lowercase()
+        // both owners while the account rename is in flight; anything else stays blocked
+        val repoPrefixes = GithubOwners.map { "/$it/$GithubRepo/".lowercase() }
         if (host == "github.com") {
-            return parsed.encodedPath.lowercase().startsWith("${repoPrefix}releases/")
+            return repoPrefixes.any { parsed.encodedPath.lowercase().startsWith("${it}releases/") }
         }
         if (host in GithubReleaseHosts) return true
         if (allowNightlyLink) {
             if (host == "nightly.link") {
-                return parsed.encodedPath.lowercase().startsWith(repoPrefix)
+                return repoPrefixes.any { parsed.encodedPath.lowercase().startsWith(it) }
             }
             if (host.endsWith(".actions.githubusercontent.com") || host.endsWith(".blob.core.windows.net")) {
                 return true

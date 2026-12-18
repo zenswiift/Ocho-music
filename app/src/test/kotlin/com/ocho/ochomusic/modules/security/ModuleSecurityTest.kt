@@ -70,8 +70,8 @@ class ModuleSecurityTest {
         assertTrue(SecretGuard.isBlockedHost("dav.myhome.example"))
         assertTrue(SecretGuard.isBlockedHost("sub.dav.myhome.example"))
         assertTrue(SecretGuard.isBlockedHost("zenswiift.github.io"))
+        assertTrue(SecretGuard.isBlockedHost("zephyrenf.github.io"))
         assertTrue(SecretGuard.isBlockedHost("ocho-module-feed.ocho.workers.dev"))
-        assertFalse(SecretGuard.isBlockedHost("zenswiift.github.io"))
         assertFalse(SecretGuard.isBlockedHost("api.github.com"))
 
         assertTrue(SecretGuard.looksLikeSecretProbe("innerTubeCookie"))
@@ -102,6 +102,7 @@ class ModuleSecurityTest {
             "http://0177.0.0.1/",
             "https://user:pass@example.com/api",
             "https://zenswiift.github.io/Ocho-Music/feed/modules",
+            "https://zephyrenf.github.io/Ocho-Music/feed/modules",
             "https://ocho-module-feed.ocho.workers.dev/modules",
         )
         bad.forEach { url ->

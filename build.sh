@@ -50,7 +50,10 @@ trap cleanup EXIT INT TERM
 
 # builds on github actions with the real keys instead of on this mac, then pulls the apk into apk-generated/github
 gh_build() {
-    local repo="zenswiift/Ocho-Music"
+    # whichever owner the remote points at, so an account rename doesn't strand this script
+    local repo
+    repo=$(git remote get-url origin 2> /dev/null | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
+    [ -n "$repo" ] || repo="zenswiift/Ocho-Music"
     if ! command -v gh > /dev/null; then
         echo "The GitHub CLI (gh) isn't installed, so there's no way to start the build."
         exit 1

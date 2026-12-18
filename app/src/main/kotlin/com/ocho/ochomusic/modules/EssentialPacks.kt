@@ -8,6 +8,8 @@ import androidx.annotation.StringRes
 import androidx.datastore.preferences.core.edit
 import com.ocho.ochomusic.R
 import com.ocho.ochomusic.constants.EssentialPackKey
+import com.ocho.ochomusic.core.updater.GithubRepo
+import com.ocho.ochomusic.core.updater.withGithubOwners
 import com.ocho.ochomusic.utils.dataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -143,10 +145,11 @@ class EssentialPacks @Inject constructor(
     private fun pinned(pack: EssentialPack, actual: String?): Boolean =
         pack.sha256 == null || (actual != null && pack.sha256.equals(actual, ignoreCase = true))
 
-    private fun download(): Pair<ByteArray, String> {
-        val bytes = fetch(ListUrl)
-        val signature = fetch(SignatureUrl).toString(Charsets.UTF_8)
-        return bytes to signature
+    private fun download(): Pair<ByteArray, String> = withGithubOwners { owner ->
+        // list and signature always from the same owner, so a half-renamed state can't mix them
+        val bytes = fetch(listUrl(owner))
+        val signature = fetch("${listUrl(owner)}.sig").toString(Charsets.UTF_8)
+        bytes to signature
     }
 
     private fun fetch(url: String): ByteArray = client.newCall(Request.Builder().url(url).build()).execute().use { response ->
@@ -172,8 +175,8 @@ class EssentialPacks @Inject constructor(
     }
 
     companion object {
-        const val ListUrl = "https://raw.githubusercontent.com/zenswiift/Ocho-Music/main/modules/essentials.json"
-        const val SignatureUrl = "$ListUrl.sig"
+        // tried for each owner in GithubOwners, new name first, so the list survives the account rename
+        fun listUrl(owner: String) = "https://raw.githubusercontent.com/$owner/$GithubRepo/main/modules/essentials.json"
 
         // the public half of the key tools/essentials/sign.sh signs with; the private half never goes in the repo
         private const val PublicKey =

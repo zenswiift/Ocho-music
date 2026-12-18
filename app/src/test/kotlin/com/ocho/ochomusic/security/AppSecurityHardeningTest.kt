@@ -173,6 +173,7 @@ class AppSecurityHardeningTest {
     @Test
     fun apkVerifierUrlAllowlistAndSafeFilename() {
         assertTrue(ApkVerifier.isAllowedUpdateUrl("https://github.com/zenswiift/Ocho-Music/releases/download/v8.4.0/ocho.apk"))
+        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://github.com/zephyrenf/Ocho-Music/releases/download/v8.4.0/ocho.apk"))
         assertTrue(ApkVerifier.isAllowedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset/ocho.apk"))
         assertTrue(ApkVerifier.isAllowedUpdateUrl("https://release-assets.githubusercontent.com/abc/ocho.apk"))
 
@@ -182,6 +183,9 @@ class AppSecurityHardeningTest {
         assertFalse(ApkVerifier.isAllowedUpdateUrl("https://user:pass@github.com/zenswiift/Ocho-Music/releases/download/v1/a.apk"))
         assertFalse(ApkVerifier.isAllowedUpdateUrl("https://nightly.link/zenswiift/Ocho-Music/workflows/nightly.yml/main/app.zip"))
         assertTrue(ApkVerifier.isAllowedUpdateUrl("https://nightly.link/zenswiift/Ocho-Music/workflows/nightly.yml/main/app.zip", allowNightlyLink = true))
+        assertFalse(ApkVerifier.isAllowedUpdateUrl("https://nightly.link/zephyrenf/Ocho-Music/workflows/nightly.yml/main/app.zip"))
+        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://nightly.link/zephyrenf/Ocho-Music/workflows/nightly.yml/main/app.zip", allowNightlyLink = true))
+        assertFalse(ApkVerifier.isAllowedUpdateUrl("https://github.com/zephyrenf/Ocho-Music/actions/download/v9.0/evil.apk"))
 
         assertTrue(ApkVerifier.isSafeExternalWebUrl("https://github.com/zenswiift/Ocho-Music/releases"))
         assertFalse(ApkVerifier.isSafeExternalWebUrl("http://github.com/zenswiift/Ocho-Music/releases"))
