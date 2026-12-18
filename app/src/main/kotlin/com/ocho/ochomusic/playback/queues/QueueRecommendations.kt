@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 object QueueRecommendations {
@@ -37,19 +38,33 @@ object QueueRecommendations {
         seed: MediaMetadata?,
         keep: (List<MediaItem>) -> List<MediaItem>,
         catalog: suspend () -> List<MediaItem>,
-    ): List<MediaItem> {
-        for (source in AppRoutes.queueSources()) {
+    ): List<MediaItem> = coroutineScope {
+        val sources = AppRoutes.queueSources()
+        // library picks are read while the catalog is still being asked, so a slow or
+        // hung catalog branch can't starve them: they used to sit behind it in the
+        // stack and up next stayed empty until every catalog wait had timed out
+        val localPicks = if (SlotItems.Local in sources) {
+            async { runCatching { keep(fromLibrary(database, seed)) }.getOrDefault(emptyList()) }
+        } else {
+            null
+        }
+        for (source in sources) {
             val found = runCatching {
                 when (source) {
-                    SlotItems.Catalog -> catalog()
-                    SlotItems.Local -> keep(fromLibrary(database, seed))
+                    // the catalog gets a short deadline here; its own fallback chain
+                    // keeps running in the background of the next runway attempt
+                    SlotItems.Catalog -> withTimeoutOrNull(CatalogTimeoutMs) { catalog() }.orEmpty()
+                    SlotItems.Local -> localPicks?.await().orEmpty()
                     else -> keep(fromService(context, source, seed))
                 }
             }.onFailure { Timber.tag(Tag).w(it, "%s had nothing for up next", source) }.getOrDefault(emptyList())
             ProviderStats.record(Slot.Queue, source, found.isNotEmpty())
-            if (found.isNotEmpty()) return found
+            if (found.isNotEmpty()) {
+                localPicks?.cancel()
+                return@coroutineScope found
+            }
         }
-        return emptyList()
+        emptyList()
     }
 
     // songs by the same artists you keep in your library, then what you've been playing lately, in a light shuffle so it doesn't loop the same order
@@ -97,6 +112,7 @@ object QueueRecommendations {
     }
 
     private const val Tag = "QueueRecommendations"
+    private const val CatalogTimeoutMs = 8_000L
     private const val LocalBatch = 25
     private const val ServiceBatch = 20
 }

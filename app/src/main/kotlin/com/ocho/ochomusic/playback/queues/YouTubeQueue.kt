@@ -4,7 +4,6 @@ package com.ocho.ochomusic.playback.queues
 
 import androidx.media3.common.MediaItem
 import com.ocho.ochomusic.backend.CatalogBackend
-import com.ocho.ochomusic.module.catalog.SongItem
 import com.ocho.ochomusic.module.catalog.WatchEndpoint
 import com.ocho.ochomusic.module.catalog.NextResult
 import com.ocho.ochomusic.extensions.toMediaItem
@@ -137,25 +136,27 @@ class YouTubeQueue(
         seedId: String,
         relatedEndpoint: com.ocho.ochomusic.module.catalog.BrowseEndpoint?,
     ): List<MediaItem> {
-        val relatedSongs = runCatching {
+        // relatedForSong already walks related, radio, artist and search in order,
+        // so this only adds the endpoint the queue answer itself carried
+        return runCatching {
             val page = if (relatedEndpoint != null) {
                 CatalogBackend.related(relatedEndpoint).getOrNull()
                     ?.takeIf { it.songs.isNotEmpty() }
-                    ?: CatalogBackend.relatedForSong(seedId, preloadItem?.artists?.firstNotNullOfOrNull { it.id }).getOrNull()
+                    ?: CatalogBackend.relatedForSong(
+                        seedId,
+                        preloadItem?.artists?.firstNotNullOfOrNull { it.id },
+                        title = preloadItem?.title,
+                        artistName = preloadItem?.artists?.firstOrNull()?.name,
+                    ).getOrNull()
             } else {
-                CatalogBackend.relatedForSong(seedId, preloadItem?.artists?.firstNotNullOfOrNull { it.id }).getOrNull()
+                CatalogBackend.relatedForSong(
+                    seedId,
+                    preloadItem?.artists?.firstNotNullOfOrNull { it.id },
+                    title = preloadItem?.title,
+                    artistName = preloadItem?.artists?.firstOrNull()?.name,
+                ).getOrNull()
             }
-            page?.songs.orEmpty().map { it.toMediaItem() }
-        }.getOrDefault(emptyList())
-        if (relatedSongs.isNotEmpty()) return relatedSongs
-
-        val artistId = preloadItem?.artists?.firstNotNullOfOrNull { it.id } ?: return emptyList()
-        return runCatching {
-            CatalogBackend.artist(artistId).getOrNull()?.sections.orEmpty()
-                .flatMap { it.items }
-                .filterIsInstance<SongItem>()
-                .map { it.toMediaItem() }
-                .distinctBy { it.mediaId }
+            page?.songs.orEmpty().map { it.toMediaItem() }.distinctBy { it.mediaId }
         }.getOrDefault(emptyList())
     }
 

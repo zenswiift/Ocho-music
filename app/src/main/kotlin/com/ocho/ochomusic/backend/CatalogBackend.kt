@@ -295,8 +295,8 @@ object CatalogBackend {
     suspend fun searchSummary(query: String): Result<SearchSummaryPage> =
         withBackend { it.searchSummary(query) }
 
-    suspend fun search(query: String, filter: SearchFilter): Result<SearchResult> =
-        withBackend { it.search(query, filter) }
+    suspend fun search(query: String, filter: SearchFilter, timeoutMs: Long = CatalogTimeoutMs): Result<SearchResult> =
+        withBackend(timeoutMs) { it.search(query, filter) }
 
     suspend fun searchContinuation(continuation: String): Result<SearchResult> =
         withBackend { it.searchContinuation(continuation) }
@@ -323,8 +323,8 @@ object CatalogBackend {
 
     // ---- entities ----
 
-    suspend fun artist(browseId: String): Result<ArtistPage> =
-        withBackendNonNull { it.artist(browseId) }
+    suspend fun artist(browseId: String, timeoutMs: Long = CatalogTimeoutMs): Result<ArtistPage> =
+        withBackendNonNull(timeoutMs) { it.artist(browseId) }
 
     suspend fun artistItems(endpoint: BrowseEndpoint): Result<ArtistItemsPage> =
         withBackendNonNull { it.artistItems(endpoint) }
@@ -352,25 +352,49 @@ object CatalogBackend {
 
     // ---- queues and radio ----
 
-    suspend fun next(endpoint: WatchEndpoint, continuation: String? = null): Result<NextResult> =
-        withBackendNonNull { it.next(endpoint, continuation) }
+    suspend fun next(
+        endpoint: WatchEndpoint,
+        continuation: String? = null,
+        timeoutMs: Long = CatalogTimeoutMs,
+    ): Result<NextResult> = withBackendNonNull(timeoutMs) { it.next(endpoint, continuation) }
+        .also { result ->
+            // one line per answer so a dry queue can be told apart from a broken pack in logs
+            val value = result.getOrNull()
+            if (value == null || value.items.size <= 1) {
+                Log.w(
+                    TAG,
+                    "next(video=${endpoint.videoId}, playlist=${endpoint.playlistId}) -> " +
+                        "items=${value?.items?.size}, relatedEndpoint=${value?.relatedEndpoint?.browseId}, " +
+                        "error=${result.exceptionOrNull()?.message}",
+                )
+            }
+        }
 
-    suspend fun related(endpoint: BrowseEndpoint): Result<RelatedPage> =
-        withBackendNonNull { it.related(endpoint) }
+    suspend fun related(endpoint: BrowseEndpoint, timeoutMs: Long = CatalogTimeoutMs): Result<RelatedPage> =
+        withBackendNonNull(timeoutMs) { it.related(endpoint) }
 
     // recommendations for one song, with a way out when the pack's next() answer carries
     // no related endpoint (a legacy-pack field mismatch used to bail every caller here,
     // so the hero card lost its swipe pages and autoplay stayed empty): related page
     // first, then the song's own radio, then the artist's tracks
-    suspend fun relatedForSong(songId: String, artistId: String? = null): Result<RelatedPage> {
-        val nextResult = next(WatchEndpoint(videoId = songId))
+    suspend fun relatedForSong(
+        songId: String,
+        artistId: String? = null,
+        title: String? = null,
+        artistName: String? = null,
+    ): Result<RelatedPage> {
+        // each step gets a short deadline: these fallbacks run in sequence while a queue
+        // is dry, and four 20s waits used to starve up next long past the song's end
+        val nextResult = next(WatchEndpoint(videoId = songId), timeoutMs = RelatedStepTimeoutMs)
+        val seedItem = nextResult.getOrNull()?.items?.firstOrNull { it.id == songId }
         val endpoint = nextResult.getOrNull()?.relatedEndpoint
         if (endpoint != null && endpoint.browseId.isNotBlank()) {
-            val page = related(endpoint)
+            val page = related(endpoint, timeoutMs = RelatedStepTimeoutMs)
             val found = page.getOrNull()
             if (found != null && (found.songs.isNotEmpty() || found.albums.isNotEmpty() ||
                     found.artists.isNotEmpty() || found.playlists.isNotEmpty())
             ) {
+                Log.d(TAG, "related page for $songId: ${found.songs.size} songs")
                 return page
             }
             Log.w(TAG, "related page empty/failed for $songId: ${page.exceptionOrNull()?.message}")
@@ -378,20 +402,29 @@ object CatalogBackend {
             Log.w(
                 TAG,
                 "next() gave no related endpoint for $songId " +
-                    "(next ok=${nextResult.isSuccess}, items=${nextResult.getOrNull()?.items?.size})",
+                    "(next ok=${nextResult.isSuccess}, items=${nextResult.getOrNull()?.items?.size}, " +
+                    "error=${nextResult.exceptionOrNull()?.message})",
             )
         }
         // the song's radio station is the same suggestions by another door
-        val radioSongs = next(WatchEndpoint(videoId = songId, playlistId = "RDAMVM$songId"))
-            .getOrNull()?.items.orEmpty()
+        val radioSongs = next(
+            WatchEndpoint(videoId = songId, playlistId = "RDAMVM$songId"),
+            timeoutMs = RelatedStepTimeoutMs,
+        ).getOrNull()?.items.orEmpty()
             .filter { it.id != songId }
             .distinctBy { it.id }
-        if (radioSongs.isNotEmpty()) return Result.success(RelatedPage(songs = radioSongs))
-        // last resort: the artist's own page, flattened into a related-shaped answer
-        val artist = artistId?.takeIf { it.isNotBlank() } ?: nextResult.getOrNull()?.items
-            ?.firstOrNull { it.id == songId }?.artists?.firstNotNullOfOrNull { it.id }
+        if (radioSongs.isNotEmpty()) {
+            Log.d(TAG, "radio fallback for $songId: ${radioSongs.size} songs")
+            return Result.success(RelatedPage(songs = radioSongs))
+        }
+        // the artist's own page, flattened into a related-shaped answer
+        val artist = artistId?.takeIf { it.isNotBlank() }
+            ?: seedItem?.artists?.firstNotNullOfOrNull { it.id }
+        var artistPageName: String? = null
         if (artist != null) {
-            val items = artist(artist).getOrNull()?.sections.orEmpty().flatMap { it.items }
+            val artistPage = artist(artist, timeoutMs = RelatedStepTimeoutMs).getOrNull()
+            artistPageName = artistPage?.artist?.title
+            val items = artistPage?.sections.orEmpty().flatMap { it.items }
             val page = RelatedPage(
                 songs = items.filterIsInstance<SongItem>().filter { it.id != songId }.distinctBy { it.id },
                 albums = items.filterIsInstance<AlbumItem>().distinctBy { it.id },
@@ -401,10 +434,32 @@ object CatalogBackend {
             if (page.songs.isNotEmpty() || page.albums.isNotEmpty() ||
                 page.artists.isNotEmpty() || page.playlists.isNotEmpty()
             ) {
+                Log.d(TAG, "artist fallback for $songId: ${page.songs.size} songs")
                 return Result.success(page)
             }
         }
-        Log.w(TAG, "no recommendations found for $songId (radio and artist fallbacks empty)")
+        // search is a different door than next(): when the pack's radio and related
+        // answers come back empty (a signed out session gets exactly that), searching
+        // the artist still returns their songs, so up next never has to stay empty
+        val seedTitle = title?.takeIf { it.isNotBlank() } ?: seedItem?.title?.takeIf { it.isNotBlank() }
+        val seedArtist = artistName?.takeIf { it.isNotBlank() }
+            ?: seedItem?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+            ?: artistPageName?.takeIf { it.isNotBlank() }
+        val queries = listOfNotNull(
+            seedArtist,
+            listOfNotNull(seedArtist, seedTitle).joinToString(" ").takeIf { it.isNotBlank() },
+            seedTitle,
+        ).distinct()
+        for (query in queries) {
+            val found = search(query, SearchFilter.FILTER_SONG, timeoutMs = RelatedStepTimeoutMs)
+                .getOrNull()?.items.orEmpty()
+                .filterIsInstance<SongItem>()
+                .filter { it.id != songId && it.id.isNotBlank() }
+                .distinctBy { it.id }
+            Log.d(TAG, "search fallback '$query' for $songId: ${found.size} songs")
+            if (found.isNotEmpty()) return Result.success(RelatedPage(songs = found))
+        }
+        Log.w(TAG, "no recommendations found for $songId (related, radio, artist and search fallbacks empty)")
         return Result.success(RelatedPage())
     }
 
@@ -532,6 +587,8 @@ object CatalogBackend {
 
 // generous deadlines: a slow network still answers, a hung pack no longer holds the app
 private const val CatalogTimeoutMs = 20_000L
+// one step of the recommendations fallback chain; the chain has up to five steps
+private const val RelatedStepTimeoutMs = 8_000L
 private const val SuggestionsTimeoutMs = 8_000L
 private const val ResolveTimeoutMs = 30_000L
 

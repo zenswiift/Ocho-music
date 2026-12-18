@@ -2409,6 +2409,8 @@ class MusicService :
             val relatedPage = CatalogBackend.relatedForSong(
                 mediaId,
                 mediaMetadata.artists.firstNotNullOfOrNull { it.id },
+                title = mediaMetadata.title,
+                artistName = mediaMetadata.artists.firstOrNull()?.name,
             ).getOrNull()?.takeIf { it.songs.isNotEmpty() } ?: return
             database.query {
                 relatedPage.songs
@@ -2876,34 +2878,31 @@ class MusicService :
         val seed = seedItem.mediaId
         usedInfiniteSeeds += seed
 
-        val radio = YouTubeQueue(WatchEndpoint(videoId = seed, playlistId = "RDAMVM$seed"))
-        val radioItems = runCatching { withContext(Dispatchers.IO) { radio.getInitialStatus().items } }
+        val radio = YouTubeQueue(WatchEndpoint(videoId = seed, playlistId = "RDAMVM$seed"), seedItem.metadata)
+        val rawRadioItems = runCatching { withContext(Dispatchers.IO) { radio.getInitialStatus().items } }
             .onFailure { Timber.tag(TAG).w(it, "Failed to start infinite queue radio for $seed") }
             .getOrDefault(emptyList())
-            .fresh()
+        val radioItems = rawRadioItems.fresh()
         infiniteSource = radio
         if (radioItems.isNotEmpty()) return radioItems
 
-        val relatedItems = runCatching {
-            withContext(Dispatchers.IO) {
-                CatalogBackend.relatedForSong(seed, seedItem.metadata?.artists?.firstNotNullOfOrNull { it.id })
-                    .getOrNull()?.songs.orEmpty().map { it.toMediaItem() }
-            }
-        }.getOrDefault(emptyList()).fresh()
-        if (relatedItems.isNotEmpty()) return relatedItems
-
-        // last resort when a signed out session gets no radio or related songs, use the seed artist's own songs
-        val artistItems = runCatching {
-            withContext(Dispatchers.IO) {
-                val artistId = seedItem.metadata?.artists?.firstNotNullOfOrNull { it.id }
-                    ?: return@withContext emptyList()
-                CatalogBackend.artist(artistId).getOrNull()?.sections.orEmpty()
-                    .flatMap { it.items }
-                    .filterIsInstance<SongItem>()
-                    .map { it.toMediaItem() }
-            }
-        }.getOrDefault(emptyList()).fresh().distinctBy { it.mediaId }
-        if (artistItems.isNotEmpty()) return artistItems
+        // a radio that answered with songs but only ones already queued never ran its
+        // own fallbacks, so related/search still gets one ask here; a radio that came
+        // back with the seed alone already asked related, artist and search inside
+        // getInitialStatus, and asking again only repeats the same slow empty answers
+        if (rawRadioItems.size > 1) {
+            val relatedItems = runCatching {
+                withContext(Dispatchers.IO) {
+                    CatalogBackend.relatedForSong(
+                        seed,
+                        seedItem.metadata?.artists?.firstNotNullOfOrNull { it.id },
+                        title = seedItem.metadata?.title,
+                        artistName = seedItem.metadata?.artists?.firstOrNull()?.name,
+                    ).getOrNull()?.songs.orEmpty().map { it.toMediaItem() }
+                }
+            }.getOrDefault(emptyList()).fresh()
+            if (relatedItems.isNotEmpty()) return relatedItems
+        }
 
         // nothing came back for this seed, so skip it this round but let a retry use it again
         failedInfiniteSeeds += seed
@@ -3166,7 +3165,12 @@ class MusicService :
                                     }
                                 }.onFailure {
 
-                                    CatalogBackend.relatedForSong(currentSong.id, currentSong.artists.firstNotNullOfOrNull { it.id })
+                                    CatalogBackend.relatedForSong(
+                                            currentSong.id,
+                                            currentSong.artists.firstNotNullOfOrNull { it.id },
+                                            title = currentSong.title,
+                                            artistName = currentSong.artists.firstOrNull()?.name,
+                                        )
                                         .onSuccess { relatedPage ->
                                             val relatedItems = relatedPage.songs
                                                 .filter { it.id != currentSong.id }
@@ -3581,6 +3585,13 @@ class MusicService :
                 player.play()
             } else {
                 // Ran out of songs (e.g. a page load failed earlier): try to extend and keep playing.
+                // if the runway already gave up after its retries, this last moment gets
+                // one fresh attempt with the spent seeds forgotten instead of silence
+                if (runwayRetries >= MAX_RUNWAY_RETRIES) {
+                    runwayRetries = 0
+                    usedInfiniteSeeds.clear()
+                    failedInfiniteSeeds.clear()
+                }
                 ensureQueueRunway()
             }
         }

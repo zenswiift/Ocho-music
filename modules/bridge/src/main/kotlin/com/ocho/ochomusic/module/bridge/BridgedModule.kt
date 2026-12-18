@@ -455,7 +455,7 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
         Wire.decodeOrDefault(call("browse", buildJsonObject { put("browseId", browseId); put("params", params) }), BrowseResult())
 
     override suspend fun artist(browseId: String): ArtistPage? =
-        Wire.decodeOrNull(call("artist", buildJsonObject { put("browseId", browseId) }))
+        Wire.decodeArtistPage(call("artist", buildJsonObject { put("browseId", browseId) }))
 
     override suspend fun artistItems(endpoint: BrowseEndpoint): ArtistItemsPage? =
         Wire.decodeOrNull(call("artistItems", buildJsonObject { put("endpoint", Wire.encode(endpoint)) }))

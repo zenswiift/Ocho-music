@@ -39,6 +39,10 @@ import com.ocho.ochomusic.module.TrackMetadata
 import com.ocho.ochomusic.module.TrackQuery
 import com.ocho.ochomusic.module.catalog.AlbumItem
 import com.ocho.ochomusic.module.catalog.ArtistItem
+import com.ocho.ochomusic.module.catalog.ArtistPage
+import com.ocho.ochomusic.module.catalog.ArtistSection
+import com.ocho.ochomusic.module.catalog.BrowseEndpoint
+import com.ocho.ochomusic.module.catalog.CatalogItem
 import com.ocho.ochomusic.module.catalog.NextResult
 import com.ocho.ochomusic.module.catalog.PlaylistItem
 import com.ocho.ochomusic.module.catalog.RelatedPage
@@ -140,6 +144,26 @@ internal object Wire {
         val base = decodeOrNull<NextResult>(trimmed) ?: return null
         val items = (obj["items"] as? JsonArray).orEmpty().mapNotNull { decodeOrNull<SongItem>(it) }
         return base.copy(items = items)
+    }
+
+    // same for the artist page: it is the last-resort source of up next songs, and
+    // one unreadable section item used to kill the whole page and empty the queue
+    fun decodeArtistPage(element: JsonElement?): ArtistPage? {
+        decodeOrNull<ArtistPage>(element)?.let { return it }
+        val obj = element as? JsonObject ?: return null
+        val base = decodeOrNull<ArtistPage>(JsonObject(obj - "sections")) ?: return null
+        val sections = (obj["sections"] as? JsonArray).orEmpty().mapNotNull { entry ->
+            val section = entry as? JsonObject ?: return@mapNotNull null
+            val items = (section["items"] as? JsonArray).orEmpty()
+                .mapNotNull { decodeOrNull<CatalogItem>(it) }
+            if (items.isEmpty()) return@mapNotNull null
+            ArtistSection(
+                title = (section["title"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                items = items,
+                moreEndpoint = decodeOrNull<BrowseEndpoint>(section["moreEndpoint"]),
+            )
+        }
+        return base.copy(sections = sections)
     }
 
     fun parse(text: String): JsonElement = runCatching { json.parseToJsonElement(text) }.getOrDefault(JsonNull)
