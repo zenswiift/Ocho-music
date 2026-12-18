@@ -18,6 +18,7 @@ import com.ocho.ochomusic.modules.graph.ProviderStats
 import com.ocho.ochomusic.modules.graph.Slot
 import com.ocho.ochomusic.modules.graph.SlotItems
 import com.ocho.ochomusic.viewmodels.ServiceHomeProvider
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -43,7 +44,7 @@ object QueueRecommendations {
         // library picks are read while the catalog is still being asked, so a slow or
         // hung catalog branch can't starve them: they used to sit behind it in the
         // stack and up next stayed empty until every catalog wait had timed out
-        val localPicks = if (SlotItems.Local in sources) {
+        val localPicks: Deferred<List<MediaItem>>? = if (SlotItems.Local in sources) {
             async { runCatching { keep(fromLibrary(database, seed)) }.getOrDefault(emptyList()) }
         } else {
             null
