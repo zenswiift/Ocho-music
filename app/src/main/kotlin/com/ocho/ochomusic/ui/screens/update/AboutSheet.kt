@@ -125,12 +125,6 @@ private val LeadDevs =
 private val BaseCredits =
     listOf(
         CreditEntry(
-            name = "realidkroo",
-            subtitle = "Original upstream developer · GPL-3.0 attribution",
-            githubUser = "realidkroo",
-            url = "https://github.com/realidkroo/Mochy-Music",
-        ),
-        CreditEntry(
             name = "vivizzz007",
             subtitle = "Vivimusic dev, The base of this app",
             githubUser = "vivizzz007",
@@ -599,16 +593,6 @@ private fun ColumnScope.AboutSheetContent(
                     )
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Based on Mochy Music by realidkroo",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = (-0.2).sp,
-                color = Color.White.copy(alpha = 0.55f),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp),
-            )
 
             Spacer(Modifier.height(18.dp))
             SectionHeader(stringResource(R.string.about_license))

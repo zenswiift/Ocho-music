@@ -1,4 +1,4 @@
-// Ocho Music (zenswiift), based on Mochy Music by realidkroo, GPL-3.0: https://github.com/realidkroo/Mochy-Music
+// Ocho Music (zenswiift), GPL-3.0
 // App.kt
 
 package com.ocho.ochomusic
