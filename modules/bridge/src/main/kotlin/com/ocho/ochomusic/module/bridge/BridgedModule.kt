@@ -431,10 +431,10 @@ open class BridgedModule private constructor(private val bridge: ModuleBridge, a
         Wire.decodeOrDefault(call("searchSummary", buildJsonObject { put("query", query) }), SearchSummaryPage())
 
     override suspend fun search(query: String, filter: SearchFilter): SearchResult =
-        Wire.decodeOrDefault(call("search", buildJsonObject { put("query", query); put("filter", filter.value) }), SearchResult())
+        Wire.decodeSearchResult(call("search", buildJsonObject { put("query", query); put("filter", filter.value) }))
 
     override suspend fun searchContinuation(continuation: String): SearchResult =
-        Wire.decodeOrDefault(call("searchContinuation", buildJsonObject { put("continuation", continuation) }), SearchResult())
+        Wire.decodeSearchResult(call("searchContinuation", buildJsonObject { put("continuation", continuation) }))
 
     override suspend fun home(continuation: String?, params: String?): HomePage =
         Wire.decodeOrDefault(call("home", buildJsonObject { put("continuation", continuation); put("params", params) }), HomePage())

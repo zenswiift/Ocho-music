@@ -43,12 +43,14 @@ class YouTubeQueue(
 
             for (attempt in 0..MAX_RETRIES) {
                 try {
-                    var nextResult = CatalogBackend.next(endpoint, continuation).getOrThrow()
+                    // short per-step deadlines: three 20s waits in a row used to
+                    // starve the related/search fallback past the song's end
+                    var nextResult = CatalogBackend.next(endpoint, continuation, timeoutMs = NextStepTimeoutMs).getOrThrow()
 
                     // a bare video id endpoint or a signed out session often returns just the song itself, even with a continuation that yields nothing similar, so with one item or less always upgrade to the song's radio station
                     if (nextResult.items.size <= 1) {
                         radioEndpoint()?.let { radio ->
-                            CatalogBackend.next(radio).getOrNull()
+                            CatalogBackend.next(radio, timeoutMs = NextStepTimeoutMs).getOrNull()
                                 ?.takeIf { it.items.size > nextResult.items.size }
                                 ?.let { nextResult = it }
                         }
@@ -56,7 +58,7 @@ class YouTubeQueue(
 
                     // the other way round, if the radio itself came back with one song or less try the bare video id which can resolve via the automix preview before falling back to related and artist songs
                     if (nextResult.items.size <= 1 && isSongRadioEndpoint(endpoint) && seedId != null) {
-                        CatalogBackend.next(WatchEndpoint(videoId = seedId)).getOrNull()
+                        CatalogBackend.next(WatchEndpoint(videoId = seedId), timeoutMs = NextStepTimeoutMs).getOrNull()
                             ?.takeIf { it.items.size > nextResult.items.size }
                             ?.let { nextResult = it }
                     }
@@ -213,6 +215,7 @@ class YouTubeQueue(
             ?: 0
 
     companion object {
+        private const val NextStepTimeoutMs = 8_000L
         private const val MAX_RETRIES = 2
         private const val MAX_FAILED_PAGE_LOADS = 3
         private const val RETRY_DELAY_MS = 750L

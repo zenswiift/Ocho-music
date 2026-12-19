@@ -40,7 +40,10 @@ object QueueRecommendations {
         keep: (List<MediaItem>) -> List<MediaItem>,
         catalog: suspend () -> List<MediaItem>,
     ): List<MediaItem> = coroutineScope {
-        val sources = AppRoutes.queueSources()
+        // library picks are always the last resort, even when the graph stack
+        // doesn't list them: a dry queue must never stay dry for want of a row
+        val routed = AppRoutes.queueSources()
+        val sources = if (SlotItems.Local in routed) routed else routed + SlotItems.Local
         // library picks are read while the catalog is still being asked, so a slow or
         // hung catalog branch can't starve them: they used to sit behind it in the
         // stack and up next stayed empty until every catalog wait had timed out
@@ -52,8 +55,10 @@ object QueueRecommendations {
         for (source in sources) {
             val found = runCatching {
                 when (source) {
-                    // the catalog gets a short deadline here; its own fallback chain
-                    // keeps running in the background of the next runway attempt
+                    // the catalog deadline must outlast its own fallback chain
+                    // (radio, related, artist, search at up to 8s a step): an 8s
+                    // cap here cancelled it before the search step ever ran, so
+                    // up next stayed empty while every fallback sat unreached
                     SlotItems.Catalog -> withTimeoutOrNull(CatalogTimeoutMs) { catalog() }.orEmpty()
                     SlotItems.Local -> localPicks?.await().orEmpty()
                     else -> keep(fromService(context, source, seed))
@@ -113,7 +118,7 @@ object QueueRecommendations {
     }
 
     private const val Tag = "QueueRecommendations"
-    private const val CatalogTimeoutMs = 8_000L
+    private const val CatalogTimeoutMs = 50_000L
     private const val LocalBatch = 25
     private const val ServiceBatch = 20
 }

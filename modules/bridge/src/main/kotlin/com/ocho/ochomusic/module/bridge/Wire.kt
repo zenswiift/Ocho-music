@@ -46,6 +46,7 @@ import com.ocho.ochomusic.module.catalog.CatalogItem
 import com.ocho.ochomusic.module.catalog.NextResult
 import com.ocho.ochomusic.module.catalog.PlaylistItem
 import com.ocho.ochomusic.module.catalog.RelatedPage
+import com.ocho.ochomusic.module.catalog.SearchResult
 import com.ocho.ochomusic.module.catalog.SongItem
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -164,6 +165,18 @@ internal object Wire {
             )
         }
         return base.copy(sections = sections)
+    }
+
+    // same for search: the recommendations fallback searches by artist when radio
+    // and related come back empty, and one unreadable item used to empty the whole
+    // answer, so up next stayed dry even though the pack had found songs
+    fun decodeSearchResult(element: JsonElement?): SearchResult {
+        decodeOrNull<SearchResult>(element)?.let { return it }
+        val obj = element as? JsonObject ?: return SearchResult()
+        val items = (obj["items"] as? JsonArray).orEmpty()
+            .mapNotNull { decodeOrNull<CatalogItem>(it) }
+        val continuation = (obj["continuation"] as? JsonPrimitive)?.contentOrNull
+        return SearchResult(items = items, continuation = continuation)
     }
 
     fun parse(text: String): JsonElement = runCatching { json.parseToJsonElement(text) }.getOrDefault(JsonNull)

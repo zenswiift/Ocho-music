@@ -441,10 +441,18 @@ object CatalogBackend {
         // search is a different door than next(): when the pack's radio and related
         // answers come back empty (a signed out session gets exactly that), searching
         // the artist still returns their songs, so up next never has to stay empty
-        val seedTitle = title?.takeIf { it.isNotBlank() } ?: seedItem?.title?.takeIf { it.isNotBlank() }
-        val seedArtist = artistName?.takeIf { it.isNotBlank() }
+        var seedTitle = title?.takeIf { it.isNotBlank() } ?: seedItem?.title?.takeIf { it.isNotBlank() }
+        var seedArtist = artistName?.takeIf { it.isNotBlank() }
             ?: seedItem?.artists?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
             ?: artistPageName?.takeIf { it.isNotBlank() }
+        if (seedTitle == null && seedArtist == null) {
+            // some tap paths queue a bare video id with no metadata at all, and
+            // with no title or artist the search fallback had nothing to ask:
+            // one media-info lookup gives it both
+            val info = withBackendNonNull(RelatedStepTimeoutMs) { it.mediaInfo(songId) }.getOrNull()
+            seedTitle = info?.title?.takeIf { it.isNotBlank() }
+            seedArtist = info?.author?.takeIf { it.isNotBlank() }
+        }
         val queries = listOfNotNull(
             seedArtist,
             listOfNotNull(seedArtist, seedTitle).joinToString(" ").takeIf { it.isNotBlank() },
