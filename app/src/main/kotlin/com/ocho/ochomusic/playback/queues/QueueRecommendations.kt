@@ -43,7 +43,16 @@ object QueueRecommendations {
         // library picks are always the last resort, even when the graph stack
         // doesn't list them: a dry queue must never stay dry for want of a row
         val routed = AppRoutes.queueSources()
-        val sources = if (SlotItems.Local in routed) routed else routed + SlotItems.Local
+        // a saved graph whose queue stack lost the catalog row (built before the
+        // pack was in, or edited) must not starve radio forever: while a catalog
+        // provider is actually loaded, it still gets asked before local picks
+        val withCatalog = if (SlotItems.Catalog in routed || !CatalogBackend.isAvailable.value) {
+            routed
+        } else {
+            listOf(SlotItems.Catalog) + routed
+        }
+        val sources = if (SlotItems.Local in withCatalog) withCatalog else withCatalog + SlotItems.Local
+        Timber.tag(Tag).w("up next sources=%s catalogAvailable=%s seed=%s", sources, CatalogBackend.isAvailable.value, seed?.id)
         // library picks are read while the catalog is still being asked, so a slow or
         // hung catalog branch can't starve them: they used to sit behind it in the
         // stack and up next stayed empty until every catalog wait had timed out

@@ -35,13 +35,35 @@ internal object PreinstalledPacks {
             }
         }
         val current = saved.firstOrNull { it.packId == prepared.index.packId }
-        val wanted = current == null || (current.preinstalled && !current.packSha256.equals(prepared.packSha256, ignoreCase = true))
+        // an official copy someone added themselves (setup/catalog install, so
+        // preinstalled=false) must still give way to a newer bundled pack:
+        // without this the old pack stayed forever across app updates and its
+        // radio answers stayed empty while the bundled fix never went in
+        val newerOfficial = current != null && current.official && compareVersions(prepared.index.version, current.version) > 0
+        val wanted = current == null ||
+            (current.preinstalled && !current.packSha256.equals(prepared.packSha256, ignoreCase = true)) ||
+            newerOfficial
+        Timber.w(
+            "Preinstalled pack check: bundled=%s installed=%s preinstalled=%s official=%s wanted=%s",
+            prepared.index.version, current?.version, current?.preinstalled, current?.official, wanted,
+        )
         if (!wanted) {
             prepared.stagedFile.delete()
             markChecked(context, prefs)
             return null
         }
         return prepared
+    }
+
+    private fun compareVersions(a: String, b: String): Int {
+        val pa = a.split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val pb = b.split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val n = maxOf(pa.size, pb.size)
+        for (i in 0 until n) {
+            val diff = pa.getOrElse(i) { 0 }.compareTo(pb.getOrElse(i) { 0 })
+            if (diff != 0) return diff
+        }
+        return 0
     }
 
     /** called once the pack is in, so the next start skips the check */
